@@ -4,6 +4,7 @@ on:
     inputs:
       ref: { description: source branch, default: ci-flow-final }
       image: { description: runner image, default: ubuntu-22.04 }
+      rescue: { description: "install id of an already paid run: claim that order (NO purchase)", default: "" }
       submit: { description: "1 = submit the free order ONCE; 0 = stop before the button", default: "0" }
 jobs:
   go:
@@ -41,7 +42,8 @@ jobs:
         env:
           SD_REFERRAL: ${{ secrets.SD_REFERRAL }}
           SD_BUYER_EMAIL: ${{ secrets.SD_BUYER_EMAIL }}
-          RL_SUBMIT: ${{ inputs.submit }}
+          RL_SUBMIT: ${{ inputs.rescue != '' && '0' || inputs.submit }}
+          RL_RESCUE: ${{ inputs.rescue }}
         run: |
           export SRC="$RUNNER_TEMP/src" OUT="$PWD/shots"; mkdir -p shots
           export JAR=$(ls "$SRC"/Desktop/build/compose/jars/*.jar | head -1)
