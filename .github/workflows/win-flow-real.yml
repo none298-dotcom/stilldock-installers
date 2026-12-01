@@ -1,0 +1,66 @@
+name: win-flow-real
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: release-flow-1 }
+      submit: { description: "1 = submit the one $0 order", default: "0" }
+      script: { description: harness script, default: flow.py }
+jobs:
+  run:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Mask secrets
+        shell: bash
+        env: { A: "${{ secrets.SD_REFERRAL }}", B: "${{ secrets.SD_BUYER_EMAIL }}", P: "${{ secrets.SD_ARTIFACT_PASS }}" }
+        run: |
+          echo "::add-mask::$A"; echo "::add-mask::$B"; echo "::add-mask::$P"
+      - name: Fetch private source (read-only deploy key)
+        shell: bash
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - uses: actions/setup-dotnet@3447fd6a9f9e57506b15f895c5b76d3b197dc7c2
+        with: { dotnet-version: '8.0.x' }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build helper
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP/src/Desktop/checkout-helper/windows"
+          dotnet publish StillDockCheckout.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o "$env:GITHUB_WORKSPACE/out" | Out-Null
+          if (-not (Test-Path "$env:GITHUB_WORKSPACE/out/StillDockCheckout.exe")) { throw "helper build failed" }
+      - name: Build app
+        shell: pwsh
+        run: |
+          cd "$env:RUNNER_TEMP/src/Desktop"
+          ./gradlew.bat createDistributable --no-daemon -x test > "$env:RUNNER_TEMP/gradle.txt" 2>&1
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:RUNNER_TEMP/gradle.txt" -Tail 15; throw "app build failed" }
+      - name: Drive
+        shell: pwsh
+        env:
+          PROMO: ${{ secrets.SD_REFERRAL }}
+          BUYER: ${{ secrets.SD_BUYER_EMAIL }}
+          SUBMIT: ${{ inputs.submit }}
+          SCRIPT: ${{ inputs.script }}
+        run: |
+          pip install pillow websocket-client | Out-Null
+          $env:APP_EXE = "$env:RUNNER_TEMP\src\Desktop\build\compose\binaries\main\app\StillDock\StillDock.exe"
+          $env:HELPER = "$env:GITHUB_WORKSPACE\out\StillDockCheckout.exe"
+          cd winreal
+          python $env:SCRIPT 2>&1 | Tee-Object run-log.txt
+      - name: Encrypt
+        if: always()
+        shell: bash
+        env: { SD_ARTIFACT_PASS: "${{ secrets.SD_ARTIFACT_PASS }}" }
+        run: |
+          mkdir -p winreal/shots; cp winreal/run-log.txt winreal/stats-events.jsonl winreal/app.out winreal/state-settings.txt winreal/shots/ 2>/dev/null || true
+          ./tools-encrypt.sh winreal/shots enc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: "win-real-${{ github.run_id }}", path: enc }
