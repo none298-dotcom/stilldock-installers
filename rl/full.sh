@@ -59,9 +59,9 @@ if [ "$RL_SUBMIT" = 1 ]; then
   for i in $(seq 1 10); do ocr_has "Thank you" && break; sleep 2; done
   shot g1-thanks-first-look; sleep 4
   scroll_win 5 4; sleep 1; shot g2-thanks-scrolled
-  if ocr_click "Send me the email"; then :; fi
+  # fixed coordinates (the OCR missed the red button): email box, then the button, in the 1600x1000 frame
   # the email field sits just above the button: click it, type, then press the button
-  import -window root /tmp/oc2.png; XY=$(python3 rl/ocrfind.py /tmp/oc2.png "Send me the"); if [ -n "$XY" ]; then set -- $XY; click 800 $(( $2 - 68 )); sleep 0.6; typ "$RL_EMAIL"; sleep 0.8; shot g3-thanks-email-typed; click $1 $2; sleep 1.5; shot g4-email-sending; sleep 5; shot g5-email-sent; fi
+  click 800 640; sleep 0.6; typ "$RL_EMAIL"; sleep 0.8; shot g3-thanks-email-typed; click 800 730; sleep 1.5; shot g4-email-sending; sleep 5; shot g5-email-sent
   scroll_win 4 6; sleep 1; ocr_click "leave a review"; sleep 5; shot g6-review-page
   ocr_click "Back"; sleep 5; shot g7-after-back
   scroll_win 4 8; sleep 1; ocr_click "Close"; sleep 3; shot g8-close-1
