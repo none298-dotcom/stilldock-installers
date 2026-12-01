@@ -31,6 +31,29 @@ import WebKit
             for w in NSApp.windows where w.isVisible && w.title == "Keep your Dock exactly in place" { w.close() }
             ProPurchase.buy(.annual, place: "bottom", offer: false, message: { _ in }, entitled: { })
             done("buy called (annual)")
+        case "clickscreen":
+            // a real left click at a SCREEN point (x y, origin top-left, as in the screenshots), delivered through the window like a mouse
+            let c = arg.split(separator: " ").compactMap { Double($0) }
+            guard c.count == 2, let w = NSApp.windows.first(where: { $0.isVisible && $0.title == "Purchase Still Dock" }), let sc = NSScreen.main else { done("clickscreen: no window"); return }
+            let p = NSPoint(x: c[0] - w.frame.minX, y: (sc.frame.height - c[1]) - w.frame.minY)
+            w.makeKeyAndOrderFront(nil)
+            for t in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                if let e = NSEvent.mouseEvent(with: t, location: p, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { NSApp.postEvent(e, atStart: false) }
+            }
+            done("clickscreen sent")
+        case "typetext":
+            // text goes to whatever has the keyboard focus in the checkout window (the Stripe email field after a click), through the text-input path real typing uses
+            guard let w = NSApp.windows.first(where: { $0.isVisible && $0.title == "Purchase Still Dock" }) else { done("typetext: no window"); return }
+            if let tic = w.firstResponder as? NSTextInputClient {
+                tic.insertText(arg, replacementRange: NSRange(location: NSNotFound, length: 0)); done("typetext via text input client (\(arg.count) chars)")
+            } else {
+                for ch in arg { let st = String(ch)
+                    for t in [NSEvent.EventType.keyDown, .keyUp] {
+                        if let e = NSEvent.keyEvent(with: t, location: .zero, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, characters: st, charactersIgnoringModifiers: st, isARepeat: false, keyCode: 0) { NSApp.postEvent(e, atStart: false) }
+                    }
+                }
+                done("typetext via key events (\(arg.count) chars), responder \(String(describing: type(of: w.firstResponder)))")
+            }
         case "mouse": done(mouse(arg))
         case "primary":
             for w in NSApp.windows.sorted(by: { $0.orderedIndex < $1.orderedIndex }) where w.isVisible {

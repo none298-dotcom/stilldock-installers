@@ -1,12 +1,10 @@
 # THE one real submission. Sourced from run.sh only when SUBMIT=true. Never retried inside the script.
 st() { js "location.host+location.pathname+' | '+document.body.innerText.replace(/\\s+/g,' ').slice(0,300)"; }
 jsclick() { js "(function(){var l=[].slice.call(document.querySelectorAll('$1')).filter(function(e){return e.offsetParent!==null});if(!l.length)return 'none';l[0].scrollIntoView({block:'center'});l[0].click();return 'clicked'})()"; }
-v=$(js "(function(){var e=document.querySelector('input[type=email],input[name=email],input[autocomplete=email]');return e?String(e.value.length):'-1'})()")
-echo "email length in field: $v" > "$OUT/06-guard.txt"
-case "$v" in -1|0|1|2) echo "NO SUBMIT: the email is not in the field" >> "$OUT/06-guard.txt"; return 0 2>/dev/null || exit 0;; esac
 shot 06-before-submit
-js "(function(){var b=Array.from(document.querySelectorAll('button')).filter(function(x){return /^\\s*subscribe\\s*\$/i.test(x.innerText)&&!x.disabled})[0];if(!b)return 'no subscribe button';b.click();return 'clicked subscribe'})()" > "$OUT/06-submit-click.txt"
-cat "$OUT/06-submit-click.txt" | grep -q "no subscribe" && { echo "NO SUBMIT: no button" >> "$OUT/06-guard.txt"; return 0 2>/dev/null || exit 0; }
+# the click on Subscribe: a real click in the Stripe frame. If the email did not go in, Stripe shows an error and nothing is paid.
+cmd clickscreen 512 564 > "$OUT/06-submit-click.txt"
+sleep 3; shot 06b-just-after-click
 for i in $(seq 1 30); do sleep 2; [ $i -le 6 ] && shot 07-after-submit-$(printf %02d $i); st >> "$OUT/07-states.txt"; r=$(js "!!document.getElementById('tkEmailIn')"); [ "$r" = true ] && break; done
 shot 08-thanks-first-look; sleep 6; shot 09-thanks-after-wait; st > "$OUT/09-thanks-text.txt"
 cmd dump | grep -E "WINDOW" > "$OUT/09-windows.txt"

@@ -23,8 +23,9 @@ sleep 4; shot 04b-checkout-settled
 js "document.body.innerText.slice(0,1500)" > "$OUT/04-page-text.txt"
 js "location.host+location.pathname" > "$OUT/04-page-where.txt"
 js "Array.from(document.querySelectorAll('input,button,select,iframe')).filter(function(e){return e.offsetParent}).map(function(e){return e.tagName+'#'+e.id+':'+(e.type||'')+':'+(e.name||'')+':'+(e.placeholder||'')+':'+(e.innerText||e.value||'').slice(0,30)}).join(' ; ')" > "$OUT/04-page-fields.txt"
-# type the buyer's email (React field: native setter plus input event)
-js "(function(){var e=document.querySelector('input[type=email],input[name=email],input[autocomplete=email]');if(!e)return 'no email field';var s=Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set;s.call(e,'$SD_BUYER_EMAIL');e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));e.dispatchEvent(new Event('blur',{bubbles:true}));return 'email set'})()" > "$OUT/04-email-set.txt"
+# the email field and the button are in Stripe's own frame: use a real click and real typing
+cmd clickscreen 512 483 > "$OUT/04-email-click.txt"; sleep 1.5
+cmd typetext "$SD_BUYER_EMAIL" | sed -E 's/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/<email>/g' > "$OUT/04-email-set.txt"
 sleep 2; shot 05-email-entered
 if [ "$SUBMIT" = "true" ]; then source macflow/submit.sh; fi
 cp "$TMPDIR/stilldock.log" "$OUT/app.log" 2>/dev/null || true
