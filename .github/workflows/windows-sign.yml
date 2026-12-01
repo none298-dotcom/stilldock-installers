@@ -1,0 +1,115 @@
+# TEMPLATE: sign a Windows exe with Azure Trusted Signing (Little Bird Trading LLC), then assert the signature.
+# Nothing here runs until the owner sets the three repository secrets and creates the federated credentials below.
+#
+# Secrets needed (repository secrets, values are identifiers, not passwords):
+#   AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
+# Sign-in is federated OIDC: no client secret exists. The Entra app registration needs a federated credential
+# (issuer https://token.actions.githubusercontent.com, audience api://AzureADTokenExchange) for EVERY ref this
+# workflow is run from. The subject depends on the ref:
+#   readable:  repo:none298-dotcom/stilldock-installers:ref:refs/heads/main
+#   numeric:   repo:none298-dotcom@277198530/stilldock-installers@1321227593:ref:refs/heads/main
+# (the numeric form is what GitHub emits when the repository's immutable-subject setting is on; create both
+# if unsure). A run from another branch or tag has a different subject (ref:refs/heads/<branch>) and fails
+# at azure/login with AADSTS70025 until that subject is added as its own credential.
+# The app registration also needs the role "Artifact Signing Certificate Profile Signer" (formerly
+# "Trusted Signing Certificate Profile Signer") on the signing account mlcsigning.
+#
+# The "job guarded by secrets" idea: the `secrets` context is NOT available in a job-level `if`, so the guard
+# is a first step that reads the secret into an env var and sets an output; every later step checks that output.
+# With no secrets set the job still goes green but signs nothing and says so.
+#
+# Input: the name of an artifact (from a run in this repository) holding the exe, and the exe file name inside it.
+name: windows-sign
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run id (this repository) that uploaded the unsigned artifact
+        required: true
+      artifact_name:
+        description: Artifact name holding the unsigned exe
+        required: true
+        default: StillDock-Setup.exe
+      exe_name:
+        description: File name of the exe inside the artifact
+        required: true
+        default: StillDock-Setup.exe
+
+permissions:
+  contents: read
+
+jobs:
+  sign:
+    runs-on: windows-2022
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+    steps:
+      - name: Check that signing is configured
+        id: gate
+        shell: pwsh
+        env:
+          CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+        run: |
+          if ([string]::IsNullOrEmpty($env:CLIENT_ID)) {
+            "configured=false" >> $env:GITHUB_OUTPUT
+            Write-Host "AZURE_CLIENT_ID is not set: signing skipped."
+          } else {
+            "configured=true" >> $env:GITHUB_OUTPUT
+          }
+
+      - name: Download the unsigned artifact
+        if: steps.gate.outputs.configured == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: unsigned
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Azure login (federated OIDC)
+        if: steps.gate.outputs.configured == 'true'
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign with Trusted Signing
+        if: steps.gate.outputs.configured == 'true'
+        uses: azure/trusted-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: https://eus.codesigning.azure.net/
+          trusted-signing-account-name: mlcsigning
+          certificate-profile-name: mlc-public-trust
+          files-folder: ${{ github.workspace }}\unsigned
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Assert the signature is valid and the signer is Little Bird Trading LLC
+        if: steps.gate.outputs.configured == 'true'
+        shell: pwsh
+        env:
+          EXE_NAME: ${{ inputs.exe_name }}
+        run: |
+          $path = Join-Path "unsigned" $env:EXE_NAME
+          if (-not (Test-Path $path)) { throw "missing $path" }
+          $sig = Get-AuthenticodeSignature -FilePath $path
+          Write-Host "Status: $($sig.Status)"
+          Write-Host "Signer: $($sig.SignerCertificate.Subject)"
+          Write-Host "Timestamped: $($null -ne $sig.TimeStamperCertificate)"
+          if ($sig.Status -ne 'Valid') { throw "signature status is $($sig.Status), not Valid" }
+          if ($sig.SignerCertificate.Subject -notlike '*Little Bird Trading LLC*') { throw "unexpected signer" }
+          if ($null -eq $sig.TimeStamperCertificate) { throw "no timestamp" }
+
+      - name: Upload the signed exe
+        if: steps.gate.outputs.configured == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.artifact_name }}-signed
+          path: unsigned/${{ inputs.exe_name }}
+          if-no-files-found: error
