@@ -1,0 +1,45 @@
+# shared helpers for the real-linux runs. Sourced by explore.sh and full.sh
+export DISPLAY=:99
+OUT=${OUT:-$PWD/shots}; mkdir -p "$OUT"
+T0=$(date +%s.%N)
+el() { printf '%.1f' "$(echo "$(date +%s.%N) - $T0" | bc)"; }
+log() { echo "[$(el)s] $*" | tee -a "$OUT/run-log.txt"; }
+shot() { import -window root "$OUT/$1.png" 2>/dev/null || true; log "shot $1"; }
+burst() { local n=$2; for i in $(seq 1 $n); do import -window root "$OUT/$1-$i.png" 2>/dev/null || true; sleep ${3:-0.25}; done; log "burst $1 x$n"; }
+click() { xdotool mousemove $1 $2 click 1; log "click $1 $2"; }
+dclick() { xdotool mousemove $1 $2 click --repeat 2 1; }
+key() { xdotool key "$@"; log "key $*"; }
+typ() { xdotool type --delay 40 "$1"; log "typed text (${#1} chars)"; }
+setup_x() {
+  Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &
+  sleep 2
+  openbox >/dev/null 2>&1 &
+  sleep 2
+}
+start_stats() {
+  nohup python3 rl/stats_server.py 9911 "$OUT/stats-received.jsonl" >/dev/null 2>&1 &
+  sleep 1
+}
+start_app() { # env: HELPER (optional)
+  export HOME=$RUNNER_TEMP/home; mkdir -p $HOME/.config
+  export XDG_CONFIG_HOME=$HOME/.config
+  export SKIKO_RENDER_API=SOFTWARE
+  [ -n "$HELPER" ] && export STILLDOCK_CHECKOUT_HELPER="$HELPER"
+  nohup java -Dstilldock.stats.endpoint=http://127.0.0.1:9911/v1/events -jar "$JAR" >"$OUT/app.stdout.txt" 2>"$OUT/app.stderr.txt" &
+  APPPID=$!
+  log "app started pid $APPPID"
+}
+
+ocr_has() { # text: true when the screen shows it (OCR on the plain and the inverted screenshot)
+  import -window root /tmp/ocr.png 2>/dev/null
+  for v in "" "-negate"; do
+    convert /tmp/ocr.png -colorspace Gray -resize 200% -normalize $v /tmp/ocr2.png 2>/dev/null
+    tesseract /tmp/ocr2.png - --psm 11 2>/dev/null | grep -qi "$1" && return 0
+  done
+  return 1
+}
+click_when() { # text x y [timeout s]: waits until the text is on screen, then clicks
+  local end=$(( $(date +%s) + ${4:-60} ))
+  while [ $(date +%s) -lt $end ]; do ocr_has "$1" && { sleep 0.7; click $2 $3; return 0; }; sleep 1; done
+  log "TEXT NOT SEEN: $1"; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; return 1
+}

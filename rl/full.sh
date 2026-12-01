@@ -1,0 +1,55 @@
+#!/bin/bash
+# FULL real run on one Ubuntu image. RL_SUBMIT=1 submits the $0 order (once); 0 stops before the button.
+source rl/common.sh
+export RL_REPO=$PWD; export RL_PROMO=$SD_REFERRAL RL_EMAIL=$SD_BUYER_EMAIL RL_OUT=$OUT RL_SUBMIT=${RL_SUBMIT:-0}
+export HOME=$RUNNER_TEMP/home; mkdir -p $HOME/.config $HOME/.local/share/applications; export RL_HOME=$HOME
+chmod +x rl/sdbrowser.sh
+cat > $HOME/.local/share/applications/sdbrowser.desktop <<EOT
+[Desktop Entry]
+Type=Application
+Name=SD Browser
+Exec=$PWD/rl/sdbrowser.sh %u
+MimeType=x-scheme-handler/http;x-scheme-handler/https;text/html;
+EOT
+cat > $HOME/.config/mimeapps.list <<EOT
+[Default Applications]
+x-scheme-handler/http=sdbrowser.desktop
+x-scheme-handler/https=sdbrowser.desktop
+EOT
+export BROWSER=$PWD/rl/sdbrowser.sh
+(cd rl && npm i --silent playwright@1.49.1 2>&1 | tail -1)
+cd $SRC/Desktop/checkout-helper/linux && make 2>&1 | tail -3 | tee $OUT/compile.log; cd $RL_REPO
+export HELPER=$SRC/Desktop/checkout-helper/linux/stilldock-checkout
+lsb_release -d | tee $OUT/os.txt
+winfo() { { echo "== $1 $(el)s"; xprop -root _NET_ACTIVE_WINDOW; for w in $(xdotool search --onlyvisible --name "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); [ -n "$n" ] && echo "$w $n"; done; echo "stacking:"; xprop -root _NET_CLIENT_LIST_STACKING; } >> $OUT/windows.txt 2>&1; }
+setup_x; start_stats; start_app
+click_when "Keep My Dock Still" 594 682 120; sleep 3.5; shot a0-welcome
+click_when "Pick Dock Locks" 594 682 30; sleep 3; shot a0b-locks
+click_when "Set Up Key Guards" 594 682 30; sleep 3; shot a0c-keys
+click_when "See The Results" 594 682 30; sleep 3; shot a1-alerts
+click_when "Maybe Later" 863 523 30; sleep 3
+click_when "Stay In Sync" 594 682 30; sleep 3; shot a2-links
+click_when "Maybe Later" 593 741 30; sleep 3
+click_when "How did you hear" 225 357 30; sleep 1.5; shot a3-last-question-google
+click 594 682; sleep 3
+for t in $(seq 1 30); do ocr_has "Save 25" && break; sleep 1; done; sleep 3; shot a4-upgrade-spot
+log "CLICK Save 25% Now (the upgrade spot)"
+for try in 1 2 3 4 5 6; do click 850 410; sleep 4; xdotool search --name "Still Dock Checkout" >/dev/null 2>&1 && break; log "no checkout window yet (try $try)"; shot a4b-try-$try; done
+CT=$(date +%s)
+for i in $(seq 1 12); do shot b-open-$i; sleep 0.35; done
+winfo after-open
+# watch: shots every 4 s until the browser was called and the page work is over, at most 170 s
+for i in $(seq 1 42); do
+  sleep 4; shot c-$(printf %03d $((($(date +%s)-CT)))) 
+  if [ -f $RL_HOME/browser-url ] && [ ! -f $OUT/.browser-seen ]; then touch $OUT/.browser-seen; log "BROWSER OPENED BY THE APP"; winfo browser-opened; fi
+  if grep -qE "SUBMIT=0|after submit|FATAL|did not reach|no submit" $OUT/chrome-log.txt 2>/dev/null; then ND=${ND:-0}; ND=$((ND+1)); [ $ND -ge 12 ] && break; fi
+done
+winfo after-watch
+shot d-final-before-close
+cp $HOME/.config/StillDock/*.json $OUT/ 2>/dev/null; ls -la $HOME/.config/StillDock > $OUT/store-files.txt 2>&1
+grep -E "^(pro|email)=" $HOME/.config/StillDock/settings.properties | sed 's/email=.*/email=[hidden]/' > $OUT/store-state.txt 2>&1
+bash rl/states.sh 2>&1 | tee -a $OUT/states-log.txt
+sleep 15
+pkill -f StillDock-linux.jar; pkill -f stilldock-checkout; pkill -f stats_server
+cp $OUT/stats-received.jsonl $OUT/stats-received.final.jsonl 2>/dev/null
+exit 0
