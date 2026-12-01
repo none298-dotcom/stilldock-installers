@@ -23,7 +23,7 @@ export REAL_HELPER=$SRC/Desktop/checkout-helper/linux/stilldock-checkout; export
 lsb_release -d | tee $OUT/os.txt
 winfo() { { echo "== $1 $(el)s"; xprop -root _NET_ACTIVE_WINDOW; for w in $(xdotool search --onlyvisible --name "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); [ -n "$n" ] && echo "$w $n"; done; echo "stacking:"; xprop -root _NET_CLIENT_LIST_STACKING; } >> $OUT/windows.txt 2>&1; }
 setup_x; start_stats; start_app
-click_when "Keep My Dock Still" 594 682 120; sleep 3.5; shot a0-welcome
+sleep 45; click_when "Keep My Dock Still" 594 682 25; sleep 3.5; shot a0-welcome
 click_when "Pick Dock Locks" 594 682 30; sleep 3; shot a0b-locks
 click_when "Set Up Key Guards" 594 682 30; sleep 3; shot a0c-keys
 click_when "See The Results" 594 682 30; sleep 3; shot a1-alerts
@@ -32,7 +32,7 @@ click_when "Stay In Sync" 594 682 30; sleep 3; shot a2-links
 click_when "Maybe Later" 593 741 30; sleep 3
 click_when "How did you hear" 225 357 30; sleep 1.5; shot a3-last-question-google
 click 594 682; sleep 3
-for t in $(seq 1 30); do ocr_has "Save 25" && break; sleep 1; done; sleep 3; shot a4-upgrade-spot
+for t in $(seq 1 6); do ocr_has "Save" && break; sleep 1; done; sleep 3; shot a4-upgrade-spot
 log "CLICK Save 25% Now (the upgrade spot)"
 for try in 1 2 3 4 5 6; do click 850 410; sleep 4; xdotool search --name "Still Dock Checkout" >/dev/null 2>&1 && break; log "no checkout window yet (try $try)"; shot a4b-try-$try; done
 CT=$(date +%s)

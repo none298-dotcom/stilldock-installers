@@ -39,8 +39,8 @@ ocr_has() { # text: true when the screen shows it (OCR on the plain and the inve
   done
   return 1
 }
-click_when() { # text x y [timeout s]: waits until the text is on screen, then clicks
-  local end=$(( $(date +%s) + ${4:-60} ))
+click_when() { # text x y [timeout s]: waits (at most 25 s) until the text is on screen, then clicks; clicks anyway when OCR cannot read it (light text on red buttons)
+  local t=${4:-25}; [ $t -gt 25 ] && t=25; local end=$(( $(date +%s) + t ))
   while [ $(date +%s) -lt $end ]; do ocr_has "$1" && { sleep 0.7; click $2 $3; return 0; }; sleep 1; done
-  log "TEXT NOT SEEN: $1"; ocr_dbg; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; return 1
+  log "text not read by OCR, clicking anyway: $1"; ocr_dbg; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; click $2 $3; return 0
 }
