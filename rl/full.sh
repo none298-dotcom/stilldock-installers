@@ -33,8 +33,14 @@ click_when "Maybe Later" 593 741 30; sleep 3
 click_when "How did you hear" 225 357 30; sleep 1.5; shot a3-last-question-google
 click 594 682; sleep 3
 for t in $(seq 1 6); do ocr_has "Save" && break; sleep 1; done; sleep 3; shot a4-upgrade-spot
-log "CLICK Save 25% Now (the upgrade spot)"
-for try in 1 2 3 4 5 6; do click 850 410; sleep 4; xdotool search --name "Still Dock Checkout" >/dev/null 2>&1 && break; log "no checkout window yet (try $try)"; shot a4b-try-$try; done
+log "CLICK Save 25% Now (reveals the prices), then the Annual card, then the Start 3 Day Trial button"
+click 928 401; sleep 3; shot a4a-prices
+click 805 432; sleep 1.5; shot a4b-annual-selected
+for try in 1 2 3 4; do
+  click 928 515; sleep 7
+  xdotool search --name "Still Dock Checkout" >/dev/null 2>&1 && break
+  log "no checkout window yet (try $try)"; shot a4c-try-$try
+done
 CT=$(date +%s)
 for i in $(seq 1 12); do shot b-open-$i; sleep 0.35; done
 winfo after-open
