@@ -48,6 +48,7 @@ jobs:
           BUYER: ${{ secrets.SD_BUYER_EMAIL }}
           SUBMIT: ${{ inputs.submit }}
           SCRIPT: ${{ inputs.script }}
+          PYTHONIOENCODING: utf-8
         run: |
           pip install pillow websocket-client | Out-Null
           $env:APP_EXE = "$env:RUNNER_TEMP\src\Desktop\build\compose\binaries\main\app\StillDock\StillDock.exe"

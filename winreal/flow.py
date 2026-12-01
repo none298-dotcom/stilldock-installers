@@ -41,7 +41,11 @@ for i in range(8):
     ws = [h for h in find_win('Still Dock Checkout')]
     shot(f'13-checkout-window-{i}'); log('windows', [(title(h), rect(h)) for h in ws]); time.sleep(0.6)
 pg = Page('stilldock.com/checkout', timeout=40)
-cur = pg.url(); log('checkout url', tidy(cur))
+cur = pg.url()
+for _i in range(40):
+    if cur and cur.startswith('https://stilldock.com/checkout'): break
+    time.sleep(1.5); cur = pg.url()
+log('checkout url', tidy(cur))
 time.sleep(4); shot('14-checkout-loaded-real-page')
 # the page has no promo field: the code goes in as ?referral=CODE (the website's own way), the welcome offer is dropped (the Worker refuses the two together)
 from urllib.parse import urlparse, parse_qsl, urlencode
