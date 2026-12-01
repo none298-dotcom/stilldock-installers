@@ -6,7 +6,7 @@ el() { printf '%.1f' "$(echo "$(date +%s.%N) - $T0" | bc)"; }
 log() { echo "[$(el)s] $*" | tee -a "$OUT/run-log.txt"; }
 shot() { import -window root "$OUT/$1.png" 2>/dev/null || true; log "shot $1"; }
 burst() { local n=$2; for i in $(seq 1 $n); do import -window root "$OUT/$1-$i.png" 2>/dev/null || true; sleep ${3:-0.25}; done; log "burst $1 x$n"; }
-click() { xdotool mousemove $1 $2 click 1; log "click $1 $2"; }
+click() { xdotool mousemove $1 $2; sleep 0.4; xdotool mousemove_relative 2 1; sleep 0.2; xdotool mousedown 1; sleep 0.15; xdotool mouseup 1; log "click $1 $2"; }
 dclick() { xdotool mousemove $1 $2 click --repeat 2 1; }
 key() { xdotool key "$@"; log "key $*"; }
 typ() { xdotool type --delay 40 "$1"; log "typed text (${#1} chars)"; }
@@ -30,6 +30,7 @@ start_app() { # env: HELPER (optional)
   log "app started pid $APPPID"
 }
 
+ocr_dbg() { import -window root /tmp/o.png 2>/dev/null; convert /tmp/o.png -colorspace Gray -resize 200% -normalize /tmp/o2.png 2>/dev/null; tesseract /tmp/o2.png - --psm 11 2>&1 | head -c 300 | tr "\n" " " >> "$OUT/ocr-debug.txt"; echo >> "$OUT/ocr-debug.txt"; }
 ocr_has() { # text: true when the screen shows it (OCR on the plain and the inverted screenshot)
   import -window root /tmp/ocr.png 2>/dev/null
   for v in "" "-negate"; do
@@ -41,5 +42,5 @@ ocr_has() { # text: true when the screen shows it (OCR on the plain and the inve
 click_when() { # text x y [timeout s]: waits until the text is on screen, then clicks
   local end=$(( $(date +%s) + ${4:-60} ))
   while [ $(date +%s) -lt $end ]; do ocr_has "$1" && { sleep 0.7; click $2 $3; return 0; }; sleep 1; done
-  log "TEXT NOT SEEN: $1"; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; return 1
+  log "TEXT NOT SEEN: $1"; ocr_dbg; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; return 1
 }
