@@ -43,8 +43,17 @@ for try in 1 2 3 4; do
   log "no checkout window yet (try $try)"; shot a4c-try-$try
 done
 CT=$(date +%s)
-for i in $(seq 1 12); do shot b-open-$i; sleep 0.35; done
-winfo after-open
+# wait for the window, then type the buyer's email INTO the Stripe form in this window and (RL_SUBMIT=1 only) press Subscribe, before the helper's 20 s browser fallback
+for i in $(seq 1 40); do xdotool search --name "Still Dock Checkout" >/dev/null 2>&1 && break; sleep 0.5; done
+OT=$(date +%s.%N); log "checkout window present"
+for i in $(seq 1 6); do shot b-open-$i; sleep 0.3; done
+sleep 1.5; shot e1-form-loaded
+click 800 611; sleep 0.8; typ "$RL_EMAIL"; sleep 1; shot e2-email-typed
+if [ "$RL_SUBMIT" = 1 ]; then
+  log "SUBMITTING the \$0 order once (click Subscribe)"; click 800 692
+  for i in $(seq 1 12); do sleep 2; shot f-after-submit-$(printf %02d $i); done
+  winfo after-submit
+fi
 # watch: shots every 4 s until the browser was called and the page work is over, at most 170 s
 for i in $(seq 1 42); do
   sleep 4; shot c-$(printf %03d $((($(date +%s)-CT)))) 
