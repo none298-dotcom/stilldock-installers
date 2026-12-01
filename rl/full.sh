@@ -19,6 +19,7 @@ EOT
 export BROWSER=$PWD/rl/sdbrowser.sh
 (cd rl && npm i --silent playwright@1.49.1 2>&1 | tail -1)
 cd $SRC/Desktop/checkout-helper/linux && make 2>&1 | tail -3 | tee $OUT/compile.log; cd $RL_REPO
+cp "$SRC"/Desktop/packaging/resources/linux/checkout/digicert-high-assurance-ev-root.pem "$SRC"/Desktop/checkout-helper/linux/ 2>/dev/null || echo "no digicert pem in this source" >> "$OUT/run-log.txt"
 export REAL_HELPER=$SRC/Desktop/checkout-helper/linux/stilldock-checkout; export HELPER=$RL_REPO/rl/refshim.sh; [ "${RL_BROWSER_PATH:-0}" = 1 ] && export HELPER=$REAL_HELPER
 lsb_release -d | tee $OUT/os.txt
 winfo() { { echo "== $1 $(el)s"; xprop -root _NET_ACTIVE_WINDOW; for w in $(xdotool search --onlyvisible --name "" 2>/dev/null); do n=$(xdotool getwindowname $w 2>/dev/null); [ -n "$n" ] && echo "$w $n"; done; echo "stacking:"; xprop -root _NET_CLIENT_LIST_STACKING; } >> $OUT/windows.txt 2>&1; }
