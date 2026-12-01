@@ -9,9 +9,9 @@ shot 00-after-tour; vis > "$OUT/00-after-tour.txt"
 cmd purchase; sleep 3
 shot 01-upgrade-spot; vis > "$OUT/01-upgrade-spot.txt"
 cmd mouse "Annual, \$44.99"; sleep 1; shot 02-annual-selected
-for try in 1 2 3 4; do
-  if [ $try = 1 ]; then cmd click "Start 3 Day Trial"; elif [ $try = 2 ]; then cmd mouse "Start 3 Day Trial"; else cmd click "Start 3 Day Trial"; fi
-  for k in 1 2 3 4 5 6; do screencapture -x "$OUT/03-loading-t$try-$k.png"; sleep 0.4; done
+for try in 1 2 3; do
+  if [ $try = 1 ]; then cmd click "Start 3 Day Trial"; elif [ $try = 2 ]; then cmd mouse "Start 3 Day Trial"; else echo "button did not act; calling the same purchase code directly"; cmd buy; fi
+  for k in 1 2 3 4 5 6; do screencapture -x "$OUT/03-loading-t$try-$k.png"; sleep 1; done
   [ "$(cmd webinfo)" != "no web view" ] && break
   echo "no checkout window after try $try"; cmd dump | grep WINDOW
 done

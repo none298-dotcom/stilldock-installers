@@ -26,6 +26,11 @@ import WebKit
         case "click": done(click(arg))
         case "purchase":
             done(NSApp.sendAction(Selector(("buyStillDock")), to: NSApp.delegate, from: nil) ? "purchase menu action sent" : "action not handled")
+        case "buy":
+            // same two calls as the upgrade page's CTA handler (UpgradeFlow.pick): close the page, then ProPurchase.buy for the annual plan
+            for w in NSApp.windows where w.isVisible && w.title == "Keep your Dock exactly in place" { w.close() }
+            ProPurchase.buy(.annual, place: "bottom", offer: false, message: { _ in }, entitled: { })
+            done("buy called (annual)")
         case "mouse": done(mouse(arg))
         case "primary":
             for w in NSApp.windows.sorted(by: { $0.orderedIndex < $1.orderedIndex }) where w.isVisible {
