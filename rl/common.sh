@@ -44,3 +44,11 @@ click_when() { # text x y [timeout s]: waits (at most 25 s) until the text is on
   while [ $(date +%s) -lt $end ]; do ocr_has "$1" && { sleep 0.7; click $2 $3; return 0; }; sleep 1; done
   log "text not read by OCR, clicking anyway: $1"; ocr_dbg; shot "notseen-$(echo $1 | tr -c 'A-Za-z' _)"; click $2 $3; return 0
 }
+# ocr_click "phrase": find the words on screen (OCR) and click their centre; returns 1 when not found
+ocr_click() {
+  import -window root /tmp/oc.png 2>/dev/null
+  local xy; xy=$(python3 rl/ocrfind.py /tmp/oc.png "$1")
+  [ -z "$xy" ] && { log "OCR could not find: $1"; return 1; }
+  click $xy; log "OCR click on: $1"; return 0
+}
+scroll_win() { xdotool mousemove 800 500; for i in $(seq 1 $2); do xdotool click $1; sleep 0.15; done; }

@@ -53,6 +53,20 @@ if [ "$RL_SUBMIT" = 1 ]; then
   log "SUBMITTING the \$0 order once (click Subscribe)"; click 800 692
   for i in $(seq 1 12); do sleep 2; shot f-after-submit-$(printf %02d $i); done
   winfo after-submit
+  # the thank-you page in the same window: email, review stars and Back, Close with its are-you-sure pages
+  for i in $(seq 1 10); do ocr_has "Thank you" && break; sleep 2; done
+  shot g1-thanks-first-look; sleep 4
+  scroll_win 5 4; sleep 1; shot g2-thanks-scrolled
+  if ocr_click "Send me the email"; then :; fi
+  # the email field sits just above the button: click it, type, then press the button
+  import -window root /tmp/oc2.png; XY=$(python3 rl/ocrfind.py /tmp/oc2.png "Send me the"); if [ -n "$XY" ]; then set -- $XY; click 800 $(( $2 - 68 )); sleep 0.6; typ "$RL_EMAIL"; sleep 0.8; shot g3-thanks-email-typed; click $1 $2; sleep 1.5; shot g4-email-sending; sleep 5; shot g5-email-sent; fi
+  scroll_win 4 6; sleep 1; ocr_click "leave a review"; sleep 5; shot g6-review-page
+  ocr_click "Back"; sleep 5; shot g7-after-back
+  scroll_win 4 8; sleep 1; ocr_click "Close"; sleep 3; shot g8-close-1
+  ocr_click "Maybe Later"; sleep 3; shot g9-close-2
+  ocr_click "Maybe Later"; sleep 3; shot g10-close-3
+  sleep 4; shot g11-window-gone-app-behind; winfo after-close
+  sleep 6; shot g12-app-after-close; sleep 6; shot g13-app-after-close-2
 fi
 # watch: shots every 4 s until the browser was called and the page work is over, at most 170 s
 for i in $(seq 1 42); do
