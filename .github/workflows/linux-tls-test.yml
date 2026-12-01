@@ -1,0 +1,74 @@
+name: linux-tls-test
+# Public test of the Linux checkout helper's api.stripe.com TLS fix. No payment, no promo code, no email: it only opens the live checkout page
+# (annual plan, throwaway install id) and looks at whether Stripe's payment form mounts. The only secret used is the read-only deploy key that fetches the source.
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: ci-linux-stripe }
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-22.04, ubuntu-24.04]
+        scenario: [with-pem, no-pem, wrong-root]
+    name: ${{ matrix.image }} ${{ matrix.scenario }}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 20
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+          cd "$RUNNER_TEMP/src" && echo "source commit $(git rev-parse --short HEAD)"
+      - name: Install
+        run: |
+          sudo apt-get update -q >/dev/null
+          sudo apt-get install -y -q libwebkit2gtk-4.1-dev libgtk-3-dev build-essential pkg-config xvfb openbox imagemagick x11-utils fonts-noto fonts-dejavu libgl1-mesa-dri >/dev/null 2>&1; echo installed
+          pkg-config --modversion webkit2gtk-4.1
+      - name: Compile the helper
+        run: |
+          set -o pipefail
+          cd "$RUNNER_TEMP/src/Desktop/checkout-helper/linux"
+          make 2>&1 | tee "$RUNNER_TEMP/compile.txt"
+          mkdir -p "$RUNNER_TEMP/h" && cp stilldock-checkout "$RUNNER_TEMP/h/"
+      - name: Check the bundled root (fingerprint)
+        run: |
+          P="$RUNNER_TEMP/src/Desktop/packaging/resources/linux/checkout/digicert-high-assurance-ev-root.pem"
+          openssl x509 -in "$P" -noout -subject -fingerprint -sha256
+          test "$(openssl x509 -in "$P" -noout -fingerprint -sha256 | cut -d= -f2)" = "74:31:E5:F4:C3:C1:CE:46:90:77:4F:0B:61:E0:54:40:88:3B:A9:A0:1E:D0:0B:A6:AB:D7:80:6E:D3:B1:18:CF" && echo "fingerprint matches"
+          ls -l /usr/share/ca-certificates/mozilla/ | grep -i "high_assurance_ev" || echo "system store has no DigiCert_High_Assurance_EV_Root_CA.crt file"
+      - name: Prepare the scenario
+        env: { SCEN: "${{ matrix.scenario }}" }
+        run: |
+          H="$RUNNER_TEMP/h"; P="$RUNNER_TEMP/src/Desktop/packaging/resources/linux/checkout/digicert-high-assurance-ev-root.pem"
+          case "$SCEN" in
+            with-pem) cp "$P" "$H/" ;;                                   # placed next to the helper, as the package does
+            no-pem) : ;;                                                 # nothing next to the helper
+            wrong-root) openssl req -x509 -newkey rsa:2048 -nodes -keyout /dev/null -subj "/CN=Not DigiCert" -days 2 -out "$H/wrong.pem" 2>/dev/null; echo "STILLDOCK_EXTRA_CA=$H/wrong.pem" >> "$GITHUB_ENV" ;;
+          esac
+          ls -l "$H"
+      - name: Run the helper against the live checkout page
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"; OUT="$RUNNER_TEMP/out"
+          Xvfb :99 -screen 0 1280x900x24 >/dev/null 2>&1 & sleep 2
+          export DISPLAY=:99; openbox >/dev/null 2>&1 & sleep 2
+          ID="ci-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          STILLDOCK_CHECKOUT_DIAG=1 "$RUNNER_TEMP/h/stilldock-checkout" --url "https://stilldock.com/checkout?plan=annual&currency=usd&install=$ID" --title "TLS test" --locale en-US >"$OUT/helper-stdout.raw" 2>"$OUT/helper-stderr.raw" &
+          HP=$!
+          for t in 8 20 32 48; do sleep $((t - ${prev:-0})); prev=$t; import -window root "$OUT/shot-t$t.png" 2>/dev/null; done
+          kill $HP 2>/dev/null; sleep 1
+          # mask the throwaway id and any session-like tokens before anything is printed or uploaded
+          for f in stdout stderr; do sed -E "s/$ID/INSTALL/g; s/(cs_(live|test)_)[A-Za-z0-9_]+/\1X/g; s/pk_(live|test)_[A-Za-z0-9]+/pk/g; s/(client_secret=)[^&\" ]+/\1X/g" "$OUT/helper-$f.raw" > "$OUT/helper-$f.txt"; rm "$OUT/helper-$f.raw"; done
+          echo "--- stdout (app protocol events)"; cat "$OUT/helper-stdout.txt"
+          echo "--- stderr (diagnostics)"; cut -c1-400 "$OUT/helper-stderr.txt" | head -80
+          echo "--- summary"
+          for k in extra_ca extra_ca_verify tls_exception preflight_chain resource_tls_error resource_failed payment_form_not_ready; do printf "%s: %s\n" "$k" "$(cat "$OUT"/helper-std*.txt | grep -c "$k")"; done
+          cp "$RUNNER_TEMP/compile.txt" "$OUT/"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: "tls-${{ matrix.image }}-${{ matrix.scenario }}-${{ github.run_id }}", path: "${{ runner.temp }}/out" }
