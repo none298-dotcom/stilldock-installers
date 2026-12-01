@@ -2,7 +2,7 @@ name: installers-linux-public
 on:
   workflow_dispatch:
     inputs:
-      ref: { description: source branch, default: ci-flow-final }
+      ref: { description: source branch, default: ci-flow-final2 }
 jobs:
   appimage:
     timeout-minutes: 60
@@ -33,6 +33,10 @@ jobs:
           mkdir -p src/Desktop/packaging/resources/linux/checkout
           cp src/Desktop/checkout-helper/linux/stilldock-checkout src/Desktop/packaging/resources/linux/checkout/
           chmod +x src/Desktop/packaging/resources/linux/checkout/stilldock-checkout
+          # the DigiCert root PEM must sit in the same folder as the helper (CHECKOUT-HELPER.md); fail the build if it is missing or its fingerprint is wrong
+          test -f src/Desktop/packaging/resources/linux/checkout/digicert-high-assurance-ev-root.pem
+          test "$(openssl x509 -in src/Desktop/packaging/resources/linux/checkout/digicert-high-assurance-ev-root.pem -noout -fingerprint -sha256 | cut -d= -f2)" = "74:31:E5:F4:C3:C1:CE:46:90:77:4F:0B:61:E0:54:40:88:3B:A9:A0:1E:D0:0B:A6:AB:D7:80:6E:D3:B1:18:CF"
+          ls -l src/Desktop/packaging/resources/linux/checkout/
           ldd src/Desktop/packaging/resources/linux/checkout/stilldock-checkout | grep -i "webkit\|gtk-3\|not found" | tee helper-ldd.txt
       - name: createDistributable (jpackage app-image)
         run: cd src/Desktop && ./gradlew --no-daemon createDistributable
@@ -86,6 +90,20 @@ jobs:
           ( java -cp "$JAR" -Dcompose.application.resources.dir="$PWD/$RES" ci-installers/Probe.java "https://stilldock.com/checkout?plan=annual_now&currency=usd&install=probe0000" 25 > proof/probe-with-webkit.txt 2>&1 & )
           sleep 14; import -window root proof/checkout-window.png; sleep 14
           cat proof/probe-with-webkit.txt
+      - name: Packaged app opens checkout and Stripe's payment form mounts (bundled PEM, no purchase)
+        run: |
+          export DISPLAY=:99
+          APPD=ex/squashfs-root/usr/stilldock; RES=$(find $APPD -type d -name resources | head -1)
+          ls -l "$RES/checkout/" | tee proof/pem-beside-helper.txt
+          openssl x509 -in "$RES/checkout/digicert-high-assurance-ev-root.pem" -noout -subject -fingerprint -sha256 | tee -a proof/pem-beside-helper.txt
+          ID="ci-$(head -c 8 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+          ( STILLDOCK_CHECKOUT_DIAG=1 java -cp "$APPD/lib/app/*" -Dcompose.application.resources.dir="$PWD/$RES" ci-installers/Probe.java "https://stilldock.com/checkout?plan=annual&currency=usd&install=$ID" 50 > proof/payform.raw 2>&1 & )
+          for t in 10 20 30 40; do sleep 10; import -window root proof/payform-t$t.png 2>/dev/null; done
+          sleep 12
+          sed -E "s/$ID/INSTALL/g; s/(cs_(live|test)_)[A-Za-z0-9_]+/\1X/g; s/pk_(live|test)_[A-Za-z0-9]+/pk/g; s/(client_secret=)[^& \"]+/\1X/g" proof/payform.raw | cut -c1-400 > proof/payform.txt; rm -f proof/payform.raw
+          head -80 proof/payform.txt
+          echo "--- summary"
+          for k in "PROBE locator found" extra_ca extra_ca_verify tls_exception preflight_chain resource_tls_error resource_failed payment_form_not_ready "PROBE browser_opened" "PROBE onFallback"; do printf "%s: %s\n" "$k" "$(grep -c "$k" proof/payform.txt)"; done | tee proof/payform-summary.txt
       - name: Without libwebkit2gtk the app must fall back to the browser
         shell: bash {0}
         run: |

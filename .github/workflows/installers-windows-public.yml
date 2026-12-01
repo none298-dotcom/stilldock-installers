@@ -2,7 +2,7 @@ name: installers-windows-public
 on:
   workflow_dispatch:
     inputs:
-      ref: { description: source branch, default: ci-flow-final }
+      ref: { description: source branch, default: ci-flow-final2 }
 jobs:
   exe:
     runs-on: windows-2022
