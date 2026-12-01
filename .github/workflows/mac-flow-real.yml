@@ -3,10 +3,11 @@ on:
   workflow_dispatch:
     inputs:
       ref: { description: source branch, default: ci-flow-final }
+      runner: { description: runner image, default: macos-15 }
       submit: { description: "true = submit the one $0 order (once, ever)", default: "false" }
 jobs:
   real:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
