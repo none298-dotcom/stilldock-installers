@@ -1,0 +1,28 @@
+name: ios-compile
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+      runner: { description: runner image, default: macos-15 }
+jobs:
+  compile:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Compile the iPhone and Watch apps (simulator, no signing)
+        run: |
+          cd "$RUNNER_TEMP/src"
+          brew install xcodegen >/dev/null 2>&1 || true
+          xcodegen generate --spec Companion/project.yml --project Companion >/dev/null
+          set -o pipefail
+          xcodebuild build -project Companion/StillDock-Companion.xcodeproj -scheme StillDock -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|BUILD (SUCCEEDED|FAILED)" | head -40
+          rc=${PIPESTATUS[0]}; echo "xcodebuild exit: $rc"; test "$rc" -eq 0
