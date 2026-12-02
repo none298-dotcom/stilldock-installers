@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       ref: { description: source branch, default: foundations }
+      release: { description: 'also build both release variants with R8 (unsigned), 1 = yes', default: '0' }
 jobs:
   compile:
     runs-on: ubuntu-latest
@@ -25,5 +26,5 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           set -o pipefail
-          ./gradlew --no-daemon :app:compileDebugKotlin :wear:compileDebugKotlin 2>&1 | grep -E "^e: |^w: .*(Screens|LockAndNew|Upgrade|WatchStats|MainActivity)|BUILD|FAILED" | head -60
+          ./gradlew --no-daemon :app:compileDebugKotlin :wear:compileDebugKotlin $([ "${{ inputs.release }}" = 1 ] && echo ':app:assembleRelease :wear:assembleRelease') 2>&1 | grep -E "^e: |^w: .*(Screens|LockAndNew|Upgrade|WatchStats|MainActivity)|BUILD|FAILED" | head -60
           rc=${PIPESTATUS[0]}; echo "gradle exit: $rc"; test "$rc" -eq 0
