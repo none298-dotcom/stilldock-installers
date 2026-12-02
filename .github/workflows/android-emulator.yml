@@ -47,7 +47,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           disable-animations: true
-          script: bash ${{ github.workspace }}/emu.sh 2>&1 | tee emu.log; grep -q 'CRASH REPORT: PASS' emu.log
+          script: |
+            bash ${{ github.workspace }}/emu.sh 2>&1 | tee ${{ github.workspace }}/emu.log
+            grep -q "CRASH REPORT. PASS" ${{ github.workspace }}/emu.log
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: "android-emulator-${{ github.run_id }}", path: shots }
