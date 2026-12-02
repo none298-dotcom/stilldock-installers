@@ -69,7 +69,11 @@ if not SUBMIT or diff is None:
 
 # ---- THE ONE PAYMENT SUBMISSION ($0, 100% off code). Never retried. ----
 log('SUBMITTING the $0 order once')
-click(512, 582)
+vk(0x0D)   # Enter submits the form; the button moves when Stripe shows its 'did you mean' hint
+time.sleep(3)
+try:
+    if 'checkout.stripe.com' in (pg.url() or ''): click(505, 635)
+except Exception: pass
 shot('18-subscribe-clicked'); time.sleep(2); shot('18b-subscribe-after-2s')
 tpg = None
 for i in range(30):
