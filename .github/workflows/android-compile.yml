@@ -24,4 +24,6 @@ jobs:
           cd "$RUNNER_TEMP/src/Android"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew --no-daemon -q :app:compileDebugKotlin :wear:compileDebugKotlin 2>&1 | tail -60
+          set -o pipefail
+          ./gradlew --no-daemon :app:compileDebugKotlin :wear:compileDebugKotlin 2>&1 | grep -E "^e: |^w: .*(Screens|LockAndNew|Upgrade|WatchStats|MainActivity)|BUILD|FAILED" | head -60
+          echo "gradle exit: ${PIPESTATUS[0]}"; test ${PIPESTATUS[0]} -eq 0
