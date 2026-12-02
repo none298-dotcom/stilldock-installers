@@ -26,7 +26,7 @@ jobs:
       - name: Build the debug app
         run: |
           cd "$RUNNER_TEMP/src/Android"; echo "sdk.dir=$ANDROID_HOME" > local.properties; chmod +x gradlew
-          ./gradlew --no-daemon :app:assembleDebug 2>&1 | grep -E "^e: |BUILD" | head -20
+          ./gradlew --no-daemon :app:assembleDebug > "$RUNNER_TEMP/g.log" 2>&1 || { grep -E "^e: |What went wrong" -A6 "$RUNNER_TEMP/g.log" | head -30; exit 1; }
           cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/app.apk"; cp "$RUNNER_TEMP/src/tools/android-emulator.sh" "$GITHUB_WORKSPACE/emu.sh"
       - name: A stand-in collector that keeps every POST
         run: |
