@@ -1,0 +1,29 @@
+name: flowpages
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Install Playwright
+        run: |
+          mkdir pw && cd pw && npm init -y >/dev/null && npm i playwright >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1; echo installed
+      - name: Run the page proof
+        run: |
+          cp "$RUNNER_TEMP/src/tools/flowpages/run.mjs" "$RUNNER_TEMP/src/tools/flowpages/expected.json" pw/
+          cd pw && SITE="$RUNNER_TEMP/src/site" OUT="$GITHUB_WORKSPACE/out" node run.mjs | tee ../out-console.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: "flowpages-${{ github.run_id }}", path: "out\nout-console.txt" }
