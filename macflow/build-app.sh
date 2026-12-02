@@ -28,6 +28,7 @@ PLIST
 # test-copy workaround for Swift 6.3 (owner builds with 6.4): the closure must return Void
 sed -i.bak "s/MainActor.assumeIsolated { self?.showMenuIcon() }/MainActor.assumeIsolated { _ = self?.showMenuIcon() }/" Sources/DockExtras.swift
 sed -i.bak2 "s/    private func navigationFailed/    func navigationFailed/" Sources/CheckoutWindow.swift
+sed -i.bak3 "s/    private var originalRequest/    var originalRequest/" Sources/CheckoutWindow.swift
 cp $HARN/macflow/FlowDriver.swift Sources/FlowDriver.swift
 python3 $HARN/macflow/patch.py
 cp -R Vendor/Sparkle.framework "$APP/Contents/Frameworks/"

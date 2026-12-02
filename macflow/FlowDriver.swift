@@ -74,7 +74,7 @@ import WebKit
             done("failnav: no checkout window")
         case "weburl":
             // test only: the checkout window's full address, to a file in the driver folder (never printed)
-            guard let wv = webView(), let u = wv.url?.absoluteString else { done("no url"); return }
+            guard let c = NSApp.windows.first(where: { $0.title == "Purchase Still Dock" })?.windowController as? CheckoutWindowController, let u = c.originalRequest?.url?.absoluteString else { done("no url"); return }
             try? u.write(toFile: dir + "/url.txt", atomically: true, encoding: .utf8); done("url saved")
         case "closewindow":
             for w in NSApp.windows where w.isVisible && w.title == arg { w.performClose(nil); done("closed \(w.title)"); return }
