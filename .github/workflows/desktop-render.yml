@@ -24,6 +24,6 @@ jobs:
         run: |
           cd "$RUNNER_TEMP/src/Desktop"
           chmod +x gradlew
-          ./gradlew --no-daemon renderAll -Pshot="${{ inputs.shot }}" -Dstilldock.out="$GITHUB_WORKSPACE/renders" 2>&1 | grep -E "^e: |BUILD|rendered|wrote" | head -40
+          ./gradlew --no-daemon renderAll -Pshot="${{ inputs.shot }}" -Dstilldock.out="$GITHUB_WORKSPACE/renders" 2>&1 | grep -E "^e: |BUILD" | head -40; test -d "$GITHUB_WORKSPACE/renders" && ls "$GITHUB_WORKSPACE/renders" | wc -l
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: "desktop-render-${{ github.run_id }}", path: renders }
