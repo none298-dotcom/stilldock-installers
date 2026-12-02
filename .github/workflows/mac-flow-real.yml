@@ -4,6 +4,7 @@ on:
     inputs:
       ref: { description: source branch, default: ci-flow-final }
       runner: { description: runner image, default: macos-15 }
+      mode: { description: "run (in-app) or run-browser (forced browser)", default: run }
       submit: { description: "true = submit the one $0 order (once, ever)", default: "false" }
 jobs:
   real:
@@ -32,8 +33,9 @@ jobs:
           SD_REFERRAL: ${{ secrets.SD_REFERRAL }}
           SD_BUYER_EMAIL: ${{ secrets.SD_BUYER_EMAIL }}
           SUBMIT: ${{ inputs.submit }}
+          MODE: ${{ inputs.mode }}
         run: |
-          export OUTD="$RUNNER_TEMP/out"; bash macflow/run.sh > console.txt 2>&1; mkdir -p shots; cp console.txt shots/; echo "flow script finished"
+          export OUTD="$RUNNER_TEMP/out"; bash macflow/${MODE:-run}.sh > console.txt 2>&1; mkdir -p shots; cp console.txt shots/; echo "flow script finished"
       - name: Encrypt
         if: always()
         env: { SD_ARTIFACT_PASS: "${{ secrets.SD_ARTIFACT_PASS }}" }

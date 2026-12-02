@@ -66,6 +66,12 @@ import WebKit
         case "webinfo":
             guard let wv = webView() else { done("no web view"); return }
             done("url=\(wv.url?.absoluteString.replacingOccurrences(of: "referral=[^&]*", with: "referral=<code>", options: .regularExpression) ?? "nil") loading=\(wv.isLoading)")
+        case "failnav":
+            // test only: the same call the window makes when the checkout page fails to load (-1009 offline), so the real browser fallback runs
+            for w in NSApp.windows where w.isVisible && w.title == "Purchase Still Dock" {
+                if let c = w.windowController as? CheckoutWindowController { c.navigationFailed(NSError(domain: NSURLErrorDomain, code: -1009)); done("failnav sent"); return }
+            }
+            done("failnav: no checkout window")
         case "closewindow":
             for w in NSApp.windows where w.isVisible && w.title == arg { w.performClose(nil); done("closed \(w.title)"); return }
             done("no window titled \(arg)")
