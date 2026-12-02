@@ -27,11 +27,11 @@ cat > pw/pay.mjs <<'JS'
 import { chromium } from 'playwright'; import fs from 'fs';
 const url = fs.readFileSync(process.env.D + '/url.txt', 'utf8').trim(); const out = process.env.OUT;
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1000, height: 800 } });
-await p.goto(url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(8000); await p.screenshot({ path: out + '/b03-pw-first.png' }); fs.writeFileSync(out + '/b03-pw-where.txt', new URL(p.url()).host + new URL(p.url()).pathname + ' | ' + (await p.innerText('body')).replace(/\\s+/g, ' ').slice(0, 300)); const em = p.getByPlaceholder('you@example.com').first(); await em.waitFor({ timeout: 30000 });
+await p.goto(url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(8000); await p.screenshot({ path: out + '/b03-pw-first.png' }); fs.writeFileSync(out + '/b03-pw-where.txt', new URL(p.url()).host + new URL(p.url()).pathname + ' | ' + (await p.innerText('body')).replace(/\\s+/g, ' ').slice(0, 300)); 
 await p.screenshot({ path: out + '/b03-browser-checkout.png' });
-await em.click(); await em.pressSequentially(process.env.SD_BUYER_EMAIL, { delay: 40 }); await p.waitForTimeout(1500);
+await p.mouse.click(770, 116); await p.waitForTimeout(800); await p.keyboard.type(process.env.SD_BUYER_EMAIL, { delay: 40 }); await p.waitForTimeout(1500);
 await p.screenshot({ path: out + '/b04-browser-email.png' });
-await p.getByRole('button', { name: /subscribe/i }).first().click(); await p.waitForTimeout(15000);
+await p.mouse.click(770, 189); await p.waitForTimeout(15000);
 await p.screenshot({ path: out + '/b05-browser-after-submit.png' });
 fs.writeFileSync(out + '/b05-browser-where.txt', new URL(p.url()).host + new URL(p.url()).pathname);
 await b.close();
