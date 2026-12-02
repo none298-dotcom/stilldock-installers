@@ -1,0 +1,53 @@
+name: android-emulator
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with: { distribution: temurin, java-version: '17' }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - name: Build the debug app
+        run: |
+          cd "$RUNNER_TEMP/src/Android"; echo "sdk.dir=$ANDROID_HOME" > local.properties; chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleDebug 2>&1 | grep -E "^e: |BUILD" | head -20
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/app.apk"; cp "$RUNNER_TEMP/src/tools/android-emulator.sh" "$GITHUB_WORKSPACE/emu.sh"
+      - name: A stand-in collector that keeps every POST
+        run: |
+          cat > "$GITHUB_WORKSPACE/collector.py" <<'PY'
+          import http.server, sys
+          class H(http.server.BaseHTTPRequestHandler):
+              def do_POST(self):
+                  n = int(self.headers.get('Content-Length', 0)); b = self.rfile.read(n).decode('utf-8', 'replace')
+                  open(sys.argv[1], 'a').write(b + '\n')
+                  self.send_response(202); self.send_header('Content-Type', 'application/json'); self.end_headers(); self.wfile.write(b'{"accepted":1,"rejected":0}')
+              def log_message(self, *a): pass
+          http.server.HTTPServer(('0.0.0.0', 8099), H).serve_forever()
+          PY
+          nohup python3 "$GITHUB_WORKSPACE/collector.py" "$GITHUB_WORKSPACE/posts.log" >/dev/null 2>&1 &
+      - uses: reactivecircus/android-emulator-runner@69c8581131285561115a2e413eb0037446bdc2d6
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash ${{ github.workspace }}/emu.sh 2>&1 | tee emu.log; grep -q 'CRASH REPORT: PASS' emu.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: "android-emulator-${{ github.run_id }}", path: shots }
