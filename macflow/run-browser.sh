@@ -27,7 +27,7 @@ cat > pw/pay.mjs <<'JS'
 import { chromium } from 'playwright'; import fs from 'fs';
 const url = fs.readFileSync(process.env.D + '/url.txt', 'utf8').trim(); const out = process.env.OUT;
 const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1000, height: 800 } });
-await p.goto(url, { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#email', { timeout: 60000 });
+await p.goto(url, { waitUntil: 'domcontentloaded' }); await p.waitForTimeout(8000); await p.screenshot({ path: out + '/b03-pw-first.png' }); fs.writeFileSync(out + '/b03-pw-where.txt', new URL(p.url()).host + new URL(p.url()).pathname + ' | ' + (await p.innerText('body')).replace(/\\s+/g, ' ').slice(0, 300)); await p.waitForSelector('#email', { timeout: 30000 });
 await p.screenshot({ path: out + '/b03-browser-checkout.png' });
 await p.fill('#email', process.env.SD_BUYER_EMAIL); await p.waitForTimeout(1500);
 await p.screenshot({ path: out + '/b04-browser-email.png' });
@@ -38,6 +38,13 @@ await b.close();
 JS
 D="$D" OUT="$OUT" SD_BUYER_EMAIL="$SD_BUYER_EMAIL" node pw/pay.mjs > "$OUT/b05-pay.txt" 2>&1 || true
 sed -i '' -E 's/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/<email>/g' "$OUT/b05-pay.txt"
+if ! [ -f "$OUT/b05-browser-where.txt" ]; then
+  echo "playwright did not pay; trying real clicks and typing in Safari" > "$OUT/b05-fallback.txt"
+  osascript -e 'tell application "Safari" to activate' >> "$OUT/b05-fallback.txt" 2>&1; sleep 2
+  osascript -e 'tell application "System Events" to click at {781, 194}' >> "$OUT/b05-fallback.txt" 2>&1; sleep 1
+  osascript -e "tell application \"System Events\" to keystroke \"$SD_BUYER_EMAIL\"" 2>&1 | sed -E 's/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/<email>/g' >> "$OUT/b05-fallback.txt"; sleep 2; shot b05-safari-email
+  osascript -e 'tell application "System Events" to click at {781, 268}' >> "$OUT/b05-fallback.txt" 2>&1; sleep 10; shot b05-safari-after-submit
+fi
 for i in $(seq 1 30); do sleep 3; [ $i -le 4 ] && shot b05-app-while-waiting-$i; r=$(cmd js "!!document.getElementById('tkEmailIn')"); [ "$r" = true ] && break; done
 shot b06-app-thanks; sleep 6; shot b07-app-thanks-settled
 cmd js "document.body.innerText.replace(/\\s+/g,' ').slice(0,400)" | sed -E 's/[A-Za-z0-9._-]+@[A-Za-z0-9.-]+/<email>/g' > "$OUT/b07-thanks-text.txt"
