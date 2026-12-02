@@ -59,17 +59,17 @@ log('page info', safe(info))
 
 # the Stripe page's fields are not reachable from page script here: real mouse and keyboard input into the window
 before = shot('17a-stripe-before-typing')
-click(512, 475); time.sleep(0.8); typ(BUYER); time.sleep(1.5)
+click(512, 500); time.sleep(0.8); typ(BUYER); time.sleep(1.5)
 after = shot('17-stripe-email-entered')
 from PIL import ImageChops
-diff = ImageChops.difference(before.crop((300, 440, 740, 510)).convert('L'), after.crop((300, 440, 740, 510)).convert('L')).getbbox()
+diff = ImageChops.difference(before.crop((300, 470, 740, 530)).convert('L'), after.crop((300, 470, 740, 530)).convert('L')).getbbox()
 log('email typed (pixels changed in the field):', diff is not None)
 if not SUBMIT or diff is None:
     log('NOT submitting (explore or email did not appear)'); time.sleep(2); app.kill(); sys.exit(0)
 
 # ---- THE ONE PAYMENT SUBMISSION ($0, 100% off code). Never retried. ----
 log('SUBMITTING the $0 order once')
-click(512, 558)
+click(512, 582)
 shot('18-subscribe-clicked'); time.sleep(2); shot('18b-subscribe-after-2s')
 tpg = None
 for i in range(30):
