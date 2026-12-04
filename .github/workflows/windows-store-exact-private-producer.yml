@@ -6,7 +6,7 @@ permissions:
 jobs:
   capture:
     if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/stilldock-ms-native-welcome-evidence' }}
-    runs-on: windows-2022
+    runs-on: windows-latest
     permissions:
       contents: read
     steps:

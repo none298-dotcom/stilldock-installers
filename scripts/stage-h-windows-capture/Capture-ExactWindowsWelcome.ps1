@@ -58,30 +58,33 @@ public static class SdNativeCapture {
 }
 '@
 $null=[SdNativeCapture]::SetProcessDpiAwarenessContext([IntPtr](-4))
+# Match the successful Windows-latest TLV artwork route. Win32 mode enumeration
+# is only optional restoration data and must not block observing actual pixels.
 $original=[SdNativeCapture]::NewMode()
-if (-not [SdNativeCapture]::EnumDisplaySettings($null,-1,[ref]$original)) { throw 'No interactive Windows console display mode.' }
+$originalKnown=[SdNativeCapture]::EnumDisplaySettings($null,-1,[ref]$original)
+$preWidth=[SdNativeCapture]::GetSystemMetrics(0)
+$preHeight=[SdNativeCapture]::GetSystemMetrics(1)
 $modeChanged=$false
 $work=(New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $rules=[Collections.Generic.List[string]]::new()
 $launched=$null
 try {
-  # Select only a driver-advertised mode and test before committing a temporary session change.
-  if ([SdNativeCapture]::GetSystemMetrics(0) -lt 1366 -or [SdNativeCapture]::GetSystemMetrics(1) -lt 820) {
-    $usable=[Collections.Generic.List[object]]::new()
-    for ($i=0;$i -lt 2000;$i++) {
-      $m=[SdNativeCapture]::NewMode()
-      if (-not [SdNativeCapture]::EnumDisplaySettings($null,$i,[ref]$m)) { break }
-      if ($m.Width -ge 1366 -and $m.Height -ge 820 -and $m.Width -le 3840 -and $m.Height -le 2160 -and $m.BitsPerPel -ge 24) { $usable.Add($m) }
+  # Match TLV native art path; actual geometry, foreground and rendered pixels remain required.
+  try {
+    if (Get-Command Set-DisplayResolution -ErrorAction SilentlyContinue) {
+      Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction Stop | Out-Null
+      $modeChanged=$true
     }
-    foreach ($m0 in ($usable | Sort-Object {$_.Width*$_.Height},{[Math]::Abs($_.Frequency-60)})) {
-      $m=$m0
-      if ([SdNativeCapture]::ChangeDisplaySettings([ref]$m,2) -eq 0 -and [SdNativeCapture]::ChangeDisplaySettings([ref]$m,0) -eq 0) {
-        $modeChanged=$true
-        break
-      }
-    }
+  } catch { Write-Output 'Display helper unavailable for this session; checking physical bounds without adjustment.' }
+  $displayWidth=[SdNativeCapture]::GetSystemMetrics(0)
+  $displayHeight=[SdNativeCapture]::GetSystemMetrics(1)
+  $screen=[Windows.Forms.Screen]::PrimaryScreen
+  if (-not [Environment]::UserInteractive -or -not $screen -or
+      $displayWidth -lt 1366 -or $displayHeight -lt 820 -or
+      $screen.Bounds.Width -lt 1366 -or $screen.Bounds.Height -lt 820) {
+    throw "Insufficient interactive native display after tested display helper: ${displayWidth}x${displayHeight}; no altered pixels accepted."
   }
-  if ([SdNativeCapture]::GetSystemMetrics(0) -lt 1366 -or [SdNativeCapture]::GetSystemMetrics(1) -lt 820) { throw 'Runner exposes no supported interactive display mode large enough for a 1366x768 real app-client capture; no upscaling allowed.' }
+  Write-Output "Native primary display ${displayWidth}x${displayHeight}; awaiting genuine app client render."
   $url='https://stilldock.com/ms-review/windows/1.0.0/259df30935d4/StillDock-Setup.exe'
   $sha='259df30935d43e0ac5b7bcc95a59bb4cc9e07ee1ee0c8c360a55f77faab4eedc'
   $installer=Join-Path $work 'StillDock-Setup.exe'
@@ -140,5 +143,9 @@ try {
 } finally {
   if ($launched) { Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object Path -IEQ $launcher | Stop-Process -Force -ErrorAction SilentlyContinue }
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue }
-  if ($modeChanged) { $null=[SdNativeCapture]::ChangeDisplaySettings([ref]$original,0) }
+  if ($modeChanged -and $originalKnown) { $null=[SdNativeCapture]::ChangeDisplaySettings([ref]$original,0) }
+  elseif ($modeChanged -and $preWidth -gt 0 -and $preHeight -gt 0) {
+    try { Set-DisplayResolution -Width $preWidth -Height $preHeight -Force -ErrorAction Stop | Out-Null }
+    catch { Write-Output 'Disposable Windows display restore unavailable.' }
+  }
 }
