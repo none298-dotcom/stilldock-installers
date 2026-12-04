@@ -6,7 +6,7 @@ permissions:
 jobs:
   rewrap:
     # Owner-approved one-time exact installer handoff; no signing or Cloudflare access.
-    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/stilldock-r2-review-safe-transfer' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/stilldock-localized-safe-transfer' }}
     runs-on: windows-2022
     permissions:
       contents: read
@@ -23,13 +23,13 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           $repo='none298-dotcom/stilldock-installers'
-          $signedId=47321098049
-          $verifyId=47321756865
-          $artifactId=15834051554
-          $signedSha='0176d532c3f5ceb7b9588aea70af713f414d002d'
-          $verifySha='6b57e09e7ee15113872ebb3c8789c82cc9cf77b1'
-          $plainSha='259df30935d43e0ac5b7bcc95a59bb4cc9e07ee1ee0c8c360a55f77faab4eedc'
-          $cipherSha='e2a552dd31e39417c6d27d8cf97a298c064302f3ff36ccaafc66f6aa020c8405'
+          $signedId=47337762654
+          $verifyId=47338851741
+          $artifactId=15841564561
+          $signedSha='f6749f52f2c9e6b9cd97eebbd079fab1cd8c56b5'
+          $verifySha='728b5876893963bf9a8fcf977e57391b8468973c'
+          $plainSha='fcffd672457d8bb43b0e9ce5d444e7f5517ce06f540afa4c8354f3c248065f5f'
+          $cipherSha='08ceb8598077f97e9d9ecf07015d23973a5a82fb530a2b0ee375e49d0bb648ee'
           $expectedName='stilldock-store-exact-Outer-signed'
           $signed=gh api "repos/$repo/actions/runs/$signedId" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $signed.head_sha -cne $signedSha -or $signed.head_branch -cne 'main' -or $signed.conclusion -cne 'success') { throw 'Wrong exact signed run.' }
@@ -38,9 +38,9 @@ jobs:
           $manifest=gh api "repos/$repo/contents/scripts/store-producer/handoffs/Verify/Final-pins.json?ref=$verifySha" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $manifest.encoding -cne 'base64') { throw 'Cannot authenticate native Verify pins.' }
           $pins=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($manifest.content)) | ConvertFrom-Json
-          if ($pins.installer -cne $plainSha -or $pins.source -cne '96044c535b1cd28e360ce1b4c09c0da52b4ae27e') { throw 'Native Verify did not bind this installer.' }
+          if ($pins.installer -cne $plainSha -or $pins.source -cne '706bc14f30a5d285314f9e3ba0080109dc98eca9') { throw 'Native Verify did not bind this installer.' }
           $object=gh api "repos/$repo/actions/artifacts/$artifactId" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $object.expired -ne $false -or $object.name -cne $expectedName -or $object.workflow_run.id -ne $signedId -or $object.workflow_run.head_sha -cne $signedSha -or $object.digest -cne 'sha256:d21dec1a642e635b2cf81956a1597a988b4685844fdd82be8df0228cb612a576') { throw 'Wrong signed ciphertext provenance.' }
+          if ($LASTEXITCODE -ne 0 -or $object.expired -ne $false -or $object.name -cne $expectedName -or $object.workflow_run.id -ne $signedId -or $object.workflow_run.head_sha -cne $signedSha -or $object.digest -cne 'sha256:e681cd89d1f5fd44d16f77b8dbdd6abe60bb54248712c6eb886189d691bfc95f') { throw 'Wrong signed ciphertext provenance.' }
           $keyFingerprint=(Get-Content -LiteralPath scripts/stage-h-transfer/recipient.sha256 -Raw).Trim()
           if ($keyFingerprint -cnotmatch '^[0-9a-f]{64}$') { throw 'Missing reviewed ephemeral Mac SPKI pin.' }
           $work=Join-Path $env:RUNNER_TEMP 'one-installer-handoff'
