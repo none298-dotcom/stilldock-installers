@@ -4,13 +4,13 @@ on:
     inputs:
       stage:
         type: choice
-        options: [CheckoutHost]
+        options: [Outer]
         required: true
 permissions:
   contents: read
 jobs:
   sign:
-    if: inputs.stage == 'CheckoutHost' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'none298-dotcom/stilldock-installers'
+    if: inputs.stage == 'Outer' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'none298-dotcom/stilldock-installers'
     runs-on: windows-2022
     permissions:
       contents: read
@@ -47,7 +47,7 @@ jobs:
       - name: Verify exact stage ciphertext digests before decryption or Azure
         shell: pwsh
         run: |
-          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-inputs -Pins scripts/store-signing/CheckoutHost.json -Stage CheckoutHost
+          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-inputs -Pins scripts/store-signing/Outer.json -Stage Outer
       - name: Decrypt only stage files into isolated signing directory
         shell: pwsh
         env:
@@ -94,7 +94,7 @@ jobs:
       - name: Emit signed ciphertext digest receipt (no binaries)
         shell: pwsh
         run: |
-          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-output -Pins scripts/store-signing/CheckoutHost.json -Stage CheckoutHost -EmitSignedReceipt
+          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-output -Pins scripts/store-signing/Outer.json -Stage Outer -EmitSignedReceipt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: stilldock-store-exact-${{ inputs.stage }}-signed

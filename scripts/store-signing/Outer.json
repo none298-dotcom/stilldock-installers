@@ -1,0 +1,16 @@
+{
+  "approved": true,
+  "stage": "Outer",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
+  "run": 47336670389,
+  "pipelineSha": "c26ebed7e3aed74a17c7a5bbee3c51551e85b6cb",
+  "sourceWorkflowId": 440752585,
+  "artifactId": 15840294159,
+  "artifactDigest": "sha256:6b24392b35514c83438b2264b1ee2725b96e9a6b42a0c308bf5d6915e81494a0",
+  "files": {
+    "StillDock-Setup.exe": "372bce4b0c4f86cb34b35126f2092ff93e76a99a647f4a67bbe6a4161fd48c1a"
+  },
+  "ciphertext": {
+    "StillDock-Setup.exe.gpg": "722d195baca6a97993868188368bf07b5dacd62c14cfbb9e62bd69de515f0dd1"
+  }
+}
