@@ -78,12 +78,53 @@ jobs:
               try { $g.CopyFromScreen($b.Location,[Drawing.Point]::Empty,$b.Size); $bmp.Save("$PWD/proof/installed-welcome.png") } catch { "Native title confirmed; screen capture unavailable" | Set-Content proof/screen-note.txt } finally { $g.Dispose(); $bmp.Dispose() }
             }
           } finally { Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object Path -eq $launcher | Stop-Process -Force }
-          $un=@(Get-ItemProperty 'HKCU:/Software/Microsoft/Windows/CurrentVersion/Uninstall/*' | Where-Object { $_.DisplayName -eq 'StillDock' })
-          if ($un.Count -ne 1 -or $un[0].Publisher -ne 'Little Bird Trading LLC' -or $un[0].DisplayVersion -ne '1.0.0' -or $un[0].PSChildName -notmatch '^\{[0-9a-f-]{36}\}$') { throw 'expected per-user MSI record missing' }
-          $un[0] | Select-Object DisplayName,DisplayVersion,Publisher | ConvertTo-Json | Set-Content proof/installed-package.json
-          $u=Start-Process msiexec.exe -ArgumentList ('/x '+$un[0].PSChildName+' /quiet /norestart') -Wait -PassThru
-          if ($u.ExitCode -ne 0 -or (Test-Path $launcher)) { throw 'silent uninstall failed' }
-          'Quiet install and quiet uninstall passed' | Set-Content proof/offline-installer.txt
+          function Get-DockArp {
+            foreach ($hive in @('CurrentUser','LocalMachine')) {
+              foreach ($view in @('Registry64','Registry32')) {
+                $r=[Microsoft.Win32.RegistryKey]::OpenBaseKey($hive,$view)
+                try {
+                  $root=$r.OpenSubKey('SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall')
+                  if (-not $root) { continue }
+                  try {
+                    foreach ($id in $root.GetSubKeyNames()) {
+                      $k=$root.OpenSubKey($id)
+                      if (-not $k) { continue }
+                      try {
+                        $name=$k.GetValue('DisplayName')
+                        if ($name -notmatch '^Still ?Dock$') { continue }
+                        [pscustomobject]@{ hive=$hive; view=$view; id=$id; name=$name; publisher=$k.GetValue('Publisher'); version=$k.GetValue('DisplayVersion'); systemComponent=$k.GetValue('SystemComponent'); windowsInstaller=$k.GetValue('WindowsInstaller') }
+                      } finally { $k.Dispose() }
+                    }
+                  } finally { $root.Dispose() }
+                } finally { $r.Dispose() }
+              }
+            }
+          }
+          $arp=@(Get-DockArp)
+          $arp | ConvertTo-Json -Depth 4 -AsArray | Set-Content proof/arp-registry-four-views.json
+          $iid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          $wi=New-Object -ComObject WindowsInstaller.Installer
+          $known=@{}
+          foreach ($ctx in @(1,2,4)) {
+            try {
+              foreach ($product in $wi.ProductsEx('', '', $ctx)) {
+                $name=$product.InstallProperty('ProductName')
+                if ($name -notmatch '^Still ?Dock$') { continue }
+                $code=$product.ProductCode
+                $known["$ctx,$code"]=[pscustomobject]@{ name=$name; productCode=$code; context=$ctx; sid=$product.UserSid; publisher=$product.InstallProperty('Publisher'); version=$product.InstallProperty('VersionString'); localPackagePresent=(Test-Path -LiteralPath $product.InstallProperty('LocalPackage') -PathType Leaf) }
+              }
+            } catch { "$ctx : $($_.Exception.Message)" | Add-Content proof/msi-query-limitations.txt }
+          }
+          @($known.Values) | ConvertTo-Json -Depth 4 -AsArray | Set-Content proof/msi-context.json
+          $matching=@($arp | Where-Object { $_.publisher -eq 'Little Bird Trading LLC' -and $_.version -eq '1.0.0' -and $_.systemComponent -ne 1 -and $_.windowsInstaller -eq 1 -and $_.id -match '^\{[0-9a-f-]{36}\}$' } | Sort-Object -Unique -Property id,hive)
+          if ($matching.Count -ne 1) { throw 'No unique visible Still Dock ARP MSI record; see four-view archive' }
+          if ($matching[0].hive -ne 'CurrentUser') { throw 'ARP registration is not per-user' }
+          $id=$matching[0].id
+          $msiForApp=@($known.Values | Where-Object { $_.productCode -eq $id })
+          if ($msiForApp.Count -ne 1 -or $msiForApp[0].context -notin @(1,2) -or $msiForApp[0].sid -ne $iid -or -not $msiForApp[0].localPackagePresent) { throw 'Per-user Windows Installer context not proved' }
+          $u=Start-Process msiexec.exe -ArgumentList ('/x '+$id+' /quiet /norestart') -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path $launcher) -or @(Get-DockArp | Where-Object id -eq $id).Count) { throw 'silent uninstall failed' }
+          'Quiet install, visible ARP and exact per-user uninstall passed' | Set-Content proof/offline-installer.txt
           if (-not $live) { throw 'Native app process had no titled window; see installed-native-window.json' }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
