@@ -1,0 +1,23 @@
+{
+  "approved": false,
+  "ciphertext": {
+    "StillDock.exe.gpg": "a217ab911f97d16bebed386151ad033a64757909e4676e14c88749907fe1c366",
+    "StillDockCheckout.dll.gpg": "7b1c89ac3f3ff60f68162f1d186e51a52a8c5cf4c3b573696eca36b102d97deb",
+    "StillDockVideo.exe.gpg": "a79fc0d4bd7200f45fde2a1815cde1e83d712efb5d5c21d7f342bc30a676101a",
+    "jnidispatch-arm64.dll.gpg": "166a676484317e3ceb9806099628e132fe46373e3b68272f1a7d546601e9821a",
+    "jnidispatch-x64.dll.gpg": "d314867703f9170fe589d71416768ee290336aaebef2cbee1384d5e34d2d3bc7",
+    "jnidispatch-x86.dll.gpg": "0fa43a32b70e4cd47ff90151b4c3cd3ec167604bdd4dbe58abe73c61cb3f8548",
+    "skiko-windows-x64.dll.gpg": "ce0487b7628c7bb91ebef075ed6d24f0840b4bbe59b529cd68f54b040bdd38cb"
+  },
+  "files": {
+    "StillDock.exe": "2deed652c6c9877ad19e9322748e2794505044cf4ae63a46f8a7a583e0052b19",
+    "StillDockCheckout.dll": "c5286877e004a2b7f234cec748bac16d5dc5832d2cb1cf401ac9776c020e6077",
+    "StillDockVideo.exe": "17fd552d305f3eb231fef8f5d25c3890a67a1f7a1ebe3b40247d82b4b7ca14aa",
+    "jnidispatch-arm64.dll": "0e1f67b3e6bbdd8d63df7563b3712239056bf8b63b1661198d199e3d1d8fba2b",
+    "jnidispatch-x64.dll": "bc251244f03da936db7ee4640c01bfa43bcc47c6888ba8e32e6cf237d4f180fb",
+    "jnidispatch-x86.dll": "bf6a8845101bfb92ac589efe2f0a8af975c1683ae64fc5359bdde0506afe9dd7",
+    "skiko-windows-x64.dll": "478a78f16386a9891a97c0f13118d97450b53ad15638ef7005b001869a6d32bc"
+  },
+  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "stage": "Inner"
+}

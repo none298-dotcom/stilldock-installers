@@ -1,8 +1,0 @@
-{
-  "stage": "Inner",
-  "approved": true,
-  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
-  "producerCommit": "4bc37fead438bbedf95c36000cb20c38e1a4517f",
-  "sourceRef": "dot/private-windows-store-producer-review",
-  "upstream": {}
-}
