@@ -1,0 +1,21 @@
+{
+  "installer": "259df30935d43e0ac5b7bcc95a59bb4cc9e07ee1ee0c8c360a55f77faab4eedc",
+  "notices": {
+    "JNA-5.13.0-Apache-2.0.txt": "0d542e0c8804e39aa7f37eb00da5a762149dc682d7829451287e11b938e94594",
+    "JNA-5.13.0-LICENSE.txt": "521bb271ac56e0e29a1b1b688b94af17d00d378fc8e63478d8c8b2a7c4a229d0",
+    "Publisher-signature-notice.txt": "0f98ebf6c6280ace0c9ed9e41d50d22bced04b4ecd18a88e378e2c27c70f0fb6",
+    "Skiko-0.144.6-LICENSE.txt": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "Skiko-0.144.6-NOTICE.txt": "35dd077c24768b53625101cfcc0ad853ae7e2abc08bd2a111a0267760d1406d8"
+  },
+  "signedFiles": {
+    "StillDock.exe": "2deed652c6c9877ad19e9322748e2794505044cf4ae63a46f8a7a583e0052b19",
+    "StillDockCheckout.dll": "c5286877e004a2b7f234cec748bac16d5dc5832d2cb1cf401ac9776c020e6077",
+    "StillDockCheckout.exe": "0f7c0f6f2f716095ce2e8c971fc761030e721fd18b0f996589ddba83d38fa7ca",
+    "StillDockVideo.exe": "17fd552d305f3eb231fef8f5d25c3890a67a1f7a1ebe3b40247d82b4b7ca14aa",
+    "jnidispatch-arm64.dll": "0e1f67b3e6bbdd8d63df7563b3712239056bf8b63b1661198d199e3d1d8fba2b",
+    "jnidispatch-x64.dll": "bc251244f03da936db7ee4640c01bfa43bcc47c6888ba8e32e6cf237d4f180fb",
+    "jnidispatch-x86.dll": "bf6a8845101bfb92ac589efe2f0a8af975c1683ae64fc5359bdde0506afe9dd7",
+    "skiko-windows-x64.dll": "478a78f16386a9891a97c0f13118d97450b53ad15638ef7005b001869a6d32bc"
+  },
+  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e"
+}
