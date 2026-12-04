@@ -1,0 +1,23 @@
+{
+  "approved": true,
+  "producerCommit": "057aebd0a22496d7c16b3729c1c8a3f4dadfa013",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
+  "sourceRef": "dot/private-windows-store-producer-localized-20261204",
+  "stage": "CheckoutHost",
+  "upstream": {
+    "Inner": {
+      "ciphertext": {
+        "StillDock.exe.gpg": "c1c56bd1e68f85540f4c08a7ef131e281ff360f784b0b21c5c515277a468eaf0",
+        "StillDockCheckout.dll.gpg": "a9ad21c0366cfcbc24091bacb0c12da4e6b9c5cd4e77ace29bb066ec05505baa",
+        "StillDockVideo.exe.gpg": "52d3b33f0056e6f2e7003cb2e175888d968274ed724a2addafad400622f1cfdc",
+        "jnidispatch-arm64.dll.gpg": "3d45f12404bd62ef01f02f269bb3ab420e6a4b31480f6eb682fc25dd8c3a872e",
+        "jnidispatch-x64.dll.gpg": "1c1dc51cae983d885f6418edbded21ef86a15560d450ece4585cd049441941de",
+        "jnidispatch-x86.dll.gpg": "b0b027013f72cddad93bbbe12f27461e1fbc4640df59ae6d42b6cb1347bca3b2",
+        "skiko-windows-x64.dll.gpg": "b9cb841fae71a1bf2d755a1f62287e5c99fff47fd0a444c843871f29e0d3365c"
+      },
+      "commit": "b5b147373253922208f40c9941113ed75f714378",
+      "run": 47335018486,
+      "workflow": 440752055
+    }
+  }
+}
