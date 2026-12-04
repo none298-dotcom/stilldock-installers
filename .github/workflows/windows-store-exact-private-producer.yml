@@ -1,0 +1,131 @@
+name: windows-store-exact-private-producer
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        type: choice
+        required: true
+        options: [Inner, CheckoutHost, Outer, Verify]
+permissions:
+  contents: read
+jobs:
+  produce:
+    # Review only: no input, variable, secret or ref can enable this job.
+    if: ${{ false && github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main' }}
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Verify reviewed plan and exact predecessor ciphertext
+        id: gate
+        shell: pwsh
+        env:
+          STAGE: ${{ inputs.stage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $p = "scripts/store-producer/plans/$env:STAGE.json"
+          if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { throw 'Missing reviewed plan.' }
+          & scripts/store-producer/Invoke-ProducerContract.ps1 -Stage $env:STAGE -PlanFile $p -Scratch (Join-Path $env:RUNNER_TEMP 'sd-producer-predecessors')
+          $plan=Get-Content -LiteralPath $p -Raw | ConvertFrom-Json
+          "private-ref=$($plan.sourceRef)" >> $env:GITHUB_OUTPUT
+      - name: Obtain reviewed adapter from existing private source repository
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          repository: none298-dotcom/stilldock
+          ssh-key: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          ref: ${{ steps.gate.outputs.private-ref }}
+          ssh-strict: true
+          persist-credentials: false
+          fetch-depth: 0
+          path: private-producer
+      - name: Verify pinned private head and prepare exact detached source
+        shell: pwsh
+        env:
+          STAGE: ${{ inputs.stage }}
+        run: |
+          $plan=Get-Content -LiteralPath "scripts/store-producer/plans/$env:STAGE.json" -Raw | ConvertFrom-Json
+          if ((git -C private-producer rev-parse HEAD).Trim() -cne $plan.producerCommit -or $LASTEXITCODE -ne 0) { throw 'Wrong private adapter revision.' }
+          git -C private-producer merge-base --is-ancestor $plan.source HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Reviewed app source does not belong to this adapter ancestry.' }
+          git -C private-producer worktree add --quiet --detach (Join-Path $env:RUNNER_TEMP 'sd-producer-app') $plan.source *> $null
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot prepare exact app revision.' }
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run private adapter and emit only safe routing metadata
+        id: adapter
+        shell: pwsh
+        env:
+          STAGE: ${{ inputs.stage }}
+          SD_ARTIFACT_PASS: ${{ secrets.SD_ARTIFACT_PASS }}
+          STILLDOCK_EXACT_LOCAL_PRODUCER: reviewed-local-only
+        run: |
+          $ErrorActionPreference='Stop'
+          $work=Join-Path $env:RUNNER_TEMP 'sd-producer-scratch'
+          $adapter='private-producer/.github/windows-store-private-producer/Run-ReviewedProducerStage.ps1'
+          if (-not (Test-Path -LiteralPath $adapter -PathType Leaf)) { throw 'Missing private adapter at reviewed commit.' }
+          $logs=Join-Path $env:RUNNER_TEMP 'sd-producer-private.log'
+          try {
+            & $adapter -Stage $env:STAGE -Plan "scripts/store-producer/plans/$env:STAGE.json" -ReviewedMetadata "scripts/store-producer/handoffs/$env:STAGE" -SourceRoot (Join-Path $env:RUNNER_TEMP 'sd-producer-app') -Predecessors (Join-Path $env:RUNNER_TEMP 'sd-producer-predecessors') -Work $work *> $logs
+          } catch { throw 'Private producer did not pass an exact reviewed stage gate; private stdout suppressed.' }
+          function Publish-DigestReceipt([string]$kind) {
+            $r=Get-Content -LiteralPath "$work/sealed/$kind/disabled-handoff-receipt.json" -Raw | ConvertFrom-Json -AsHashtable
+            if ($r.stage -cne $kind -or $r.approved -cne $false) { throw 'Missing disabled digest-only receipt.' }
+            $base=@{
+              Inner=@('StillDock.exe','StillDockVideo.exe','StillDockCheckout.dll','skiko-windows-x64.dll','jnidispatch-x86.dll','jnidispatch-x64.dll','jnidispatch-arm64.dll')
+              CheckoutHost=@('StillDockCheckout.exe')
+              Outer=@('StillDock-Setup.exe')
+              Image=@('StillDock-Store-Image.zip')
+            }[$kind]
+            if ($r.files.Count -ne $base.Count -or $r.ciphertext.Count -ne $base.Count) { throw 'Invalid reviewed digest inventory.' }
+            $safe=[ordered]@{stage=$kind;approved=$false;files=[ordered]@{};ciphertext=[ordered]@{}}
+            foreach ($name in $base) {
+              $encrypted="$name.gpg"
+              if ($r.files[$name] -cnotmatch '^[a-f0-9]{64}$' -or $r.ciphertext[$encrypted] -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid digest receipt field.' }
+              $path=Join-Path "$work/sealed/$kind/ciphertext" $encrypted
+              if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $r.ciphertext[$encrypted]) { throw 'Encrypted host handoff mismatch.' }
+              $safe.files[$name]=$r.files[$name]; $safe.ciphertext[$encrypted]=$r.ciphertext[$encrypted]
+            }
+            if (@(Get-ChildItem -LiteralPath "$work/sealed/$kind/ciphertext" -Force).Count -ne $base.Count) { throw 'Unexpected handoff folder contents.' }
+            $safe | ConvertTo-Json -Depth 4 -Compress
+          }
+          if ($env:STAGE -cne 'Verify') {
+            Publish-DigestReceipt $env:STAGE
+            "stage-path=$work/sealed/$env:STAGE/ciphertext/*.gpg" >> $env:GITHUB_OUTPUT
+            "stage-artifact=stilldock-store-exact-$env:STAGE-unsigned" >> $env:GITHUB_OUTPUT
+          }
+          if ($env:STAGE -ceq 'Inner') { Publish-DigestReceipt Image; "image-path=$work/sealed/Image/ciphertext/*.gpg" >> $env:GITHUB_OUTPUT }
+          if ($env:STAGE -ceq 'Verify') { 'Exact signed native Windows verification passed.' }
+      - name: Handoff encrypted stage output only
+        if: steps.adapter.outputs.stage-artifact != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ${{ steps.adapter.outputs.stage-artifact }}
+          path: ${{ steps.adapter.outputs.stage-path }}
+          if-no-files-found: error
+          retention-days: 3
+      - name: Handoff encrypted original-image snapshot only
+        if: inputs.stage == 'Inner'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: stilldock-store-exact-Inner-image
+          path: ${{ steps.adapter.outputs.image-path }}
+          if-no-files-found: error
+          retention-days: 3
+      - name: Always purge temporary binaries, worktree, and private logs
+        if: always()
+        shell: pwsh
+        run: |
+          foreach ($leaf in @('sd-producer-predecessors','sd-producer-app','sd-producer-scratch','sd-producer-private.log')) {
+            $path=Join-Path $env:RUNNER_TEMP $leaf
+            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Recurse -Force }
+          }
+          if (Test-Path -LiteralPath private-producer) { Remove-Item -LiteralPath private-producer -Recurse -Force }
