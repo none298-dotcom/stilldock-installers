@@ -102,26 +102,35 @@ jobs:
           }
           $arp=@(Get-DockArp)
           $arp | ConvertTo-Json -Depth 4 -AsArray | Set-Content proof/arp-registry-four-views.json
-          $iid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-          $wi=New-Object -ComObject WindowsInstaller.Installer
-          $known=@{}
-          foreach ($ctx in @(1,2,4)) {
-            try {
-              foreach ($product in $wi.ProductsEx('', '', $ctx)) {
-                $name=$product.InstallProperty('ProductName')
-                if ($name -notmatch '^Still ?Dock$') { continue }
-                $code=$product.ProductCode
-                $known["$ctx,$code"]=[pscustomobject]@{ name=$name; productCode=$code; context=$ctx; sid=$product.UserSid; publisher=$product.InstallProperty('Publisher'); version=$product.InstallProperty('VersionString'); localPackagePresent=(Test-Path -LiteralPath $product.InstallProperty('LocalPackage') -PathType Leaf) }
-              }
-            } catch { "$ctx : $($_.Exception.Message)" | Add-Content proof/msi-query-limitations.txt }
-          }
-          @($known.Values) | ConvertTo-Json -Depth 4 -AsArray | Set-Content proof/msi-context.json
           $matching=@($arp | Where-Object { $_.publisher -eq 'Little Bird Trading LLC' -and $_.version -eq '1.0.0' -and $_.systemComponent -ne 1 -and $_.windowsInstaller -eq 1 -and $_.id -match '^\{[0-9a-f-]{36}\}$' } | Sort-Object -Unique -Property id,hive)
           if ($matching.Count -ne 1) { throw 'No unique visible Still Dock ARP MSI record; see four-view archive' }
-          if ($matching[0].hive -ne 'CurrentUser') { throw 'ARP registration is not per-user' }
           $id=$matching[0].id
-          $msiForApp=@($known.Values | Where-Object { $_.productCode -eq $id })
-          if ($msiForApp.Count -ne 1 -or $msiForApp[0].context -notin @(1,2) -or $msiForApp[0].sid -ne $iid -or -not $msiForApp[0].localPackagePresent) { throw 'Per-user Windows Installer context not proved' }
+          $iid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+          Add-Type -TypeDefinition @'
+          using System;
+          using System.Text;
+          using System.Runtime.InteropServices;
+          public static class StillDockMsiInfo {
+              [DllImport("msi.dll", EntryPoint="MsiGetProductInfoExW", CharSet=CharSet.Unicode)]
+              public static extern uint Read(string product, string sid, uint context, string property, StringBuilder value, ref uint size);
+          }
+          '@
+          $contexts=foreach ($ctx in @(1,2,4)) {
+            $sid=if ($ctx -eq 4) { $null } else { $iid }
+            $state=[ordered]@{ context=$ctx; code=$id }
+            foreach ($prop in @('AssignmentType','State','VersionString','Publisher','LocalPackage')) {
+              $sb=[Text.StringBuilder]::new(4096)
+              [uint32]$size=$sb.Capacity
+              $rc=[StillDockMsiInfo]::Read($id,$sid,$ctx,$prop,$sb,[ref]$size)
+              $val=$sb.ToString()
+              $state[$prop]=if ($prop -eq 'LocalPackage') { $rc -eq 0 -and (Test-Path -LiteralPath $val -PathType Leaf) } else { $val }
+              $state["result_$prop"]=$rc
+            }
+            [pscustomobject]$state
+          }
+          $contexts | ConvertTo-Json -Depth 4 -AsArray | Set-Content proof/msi-exact-context.json
+          $msiForApp=@($contexts | Where-Object { $_.context -in @(1,2) -and $_.AssignmentType -eq '0' -and $_.State -eq '5' -and $_.VersionString -eq '1.0.0' -and $_.Publisher -eq 'Little Bird Trading LLC' -and $_.LocalPackage })
+          if ($msiForApp.Count -ne 1) { throw 'Exact installed per-user Windows Installer context not proved' }
           $u=Start-Process msiexec.exe -ArgumentList ('/x '+$id+' /quiet /norestart') -Wait -PassThru
           if ($u.ExitCode -ne 0 -or (Test-Path $launcher) -or @(Get-DockArp | Where-Object id -eq $id).Count) { throw 'silent uninstall failed' }
           'Quiet install, visible ARP and exact per-user uninstall passed' | Set-Content proof/offline-installer.txt
