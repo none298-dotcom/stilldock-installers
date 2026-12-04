@@ -1,90 +1,121 @@
-name: installers-windows-public
+name: windows-store-unsigned-prebuilt-image-qa
 on:
   workflow_dispatch:
-    inputs:
-      ref: { description: source branch, default: ci-flow-final2 }
+permissions:
+  contents: read
 jobs:
-  exe:
+  exact-image:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/sd-unsigned-prebuilt-image-qa-2026-12-04'
     runs-on: windows-2022
-    timeout-minutes: 60
-    defaults: { run: { shell: bash } }
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Fetch private source (read-only deploy key)
         env:
           KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
-          REF: ${{ inputs.ref }}
+          REF: dot/private-win-mf-image-qa-2026-12-04
+        shell: bash
         run: |
           umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 2 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
           rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
-          git -C src log --oneline -1
+          [ "$(git -C src rev-parse HEAD)" = "a20c9363913969ed34a750d41d24ba956e1e22d7" ] || exit 1
+      - name: Confirm pinned application source and QA-only changes
+        run: |
+          Set-Location src
+          $source='96044c535b1cd28e360ce1b4c09c0da52b4ae27e'
+          git merge-base --is-ancestor $source HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'Wrong production source base' }
+          $changed=@(git diff --name-only "$source..HEAD")
+          if ($changed.Count -lt 2 -or @($changed | Where-Object { $_ -cnotmatch '^\.github/(windows-image-qa/|workflows/windows-store-unsigned-image-qa\.yml$)' }).Count) { throw 'Unexpected file outside the private QA-only scaffold' }
+          Write-Output "Application source $source; QA-only inputs."
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
-        with: { distribution: temurin, java-version: '17' }
+        with:
+          distribution: temurin
+          java-version: '17'
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
-        with: { dotnet-version: '8.0.x' }
-      - name: Bundle the helper as an app resource (build-time change to build.gradle.kts)
+        with:
+          dotnet-version: '8.0.x'
+      - name: Build unchanged app image and check Store dependencies
         run: |
-          cd src/Desktop
-          grep -q appResourcesRootDir build.gradle.kts || sed -i 's|^\(\s*\)modules("jdk.accessibility").*|\1file("packaging/resources").takeIf { it.isDirectory }?.let { appResourcesRootDir.set(it) }\n&|' build.gradle.kts
-          grep -n appResourcesRootDir build.gradle.kts
-      - name: Build the WebView2 checkout helper
-        shell: pwsh
+          Set-Location src
+          $ErrorActionPreference='Stop'
+          $qa=Join-Path $PWD '.github/windows-image-qa'
+          $fixture=Join-Path $env:RUNNER_TEMP 'image-qa'
+          $null=New-Item -Path $fixture -ItemType Directory
+          $preserve=Join-Path $fixture 'original'
+          $checkoutDest=Join-Path $PWD 'Desktop/packaging/resources/windows/checkout'
+          $videoDest=Join-Path $PWD 'Desktop/packaging/resources/windows/video'
+          & ./Desktop/video-helper/windows/build-native-helper.ps1 -OutDir $videoDest
+          $targets=Join-Path $qa 'CheckoutStoreBundle.targets'
+          $checkout='./Desktop/checkout-helper/windows/StillDockCheckout.csproj'
+          $captured=Join-Path $preserve 'StillDockCheckout.dll'
+          dotnet publish $checkout -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:StillDockStoreBundleMode=extract" "-p:StillDockStoreUnsignedAssembly=$captured" -o $checkoutDest *> (Join-Path $fixture 'checkout-build.log')
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $captured)) { throw 'Capture of actual managed checkout DLL failed' }
+          Push-Location Desktop
+          & ./gradlew.bat --no-daemon -PstilldockMicrosoftStore=true test createDistributable *> (Join-Path $fixture 'gradle-build.log')
+          if ($LASTEXITCODE -ne 0) { throw 'Exact Store app image Gradle build failed (private detailed compilation output suppressed)' }
+          & ./gradlew.bat --no-daemon -PstilldockMicrosoftStore=true dependencies --configuration runtimeClasspath *> (Join-Path $fixture 'gradle-deps.log')
+          if ($LASTEXITCODE -ne 0 -or (Select-String -LiteralPath (Join-Path $fixture 'gradle-deps.log') -Pattern 'bytedeco|ffmpeg|javacv|javacpp')) { throw 'Media dependencies are not approved' }
+          Pop-Location
+          $image=@(Get-ChildItem -LiteralPath './Desktop/build/compose/binaries/main/app' -Directory -Filter StillDock)
+          if ($image.Count -ne 1) { throw 'Expected exactly one Compose prebuilt application image' }
+          "SD_QA_IMAGE=$($image[0].FullName)" >> $env:GITHUB_ENV
+          "SD_QA_ROOT=$fixture" >> $env:GITHUB_ENV
+          "SD_QA_DLL=$captured" >> $env:GITHUB_ENV
+          "OriginalAppImageReady=1; ForbiddenMediaDependencies=0"
+      - name: Digest staging, disposable repack and preserved license notices
         run: |
-          $dest = "src/Desktop/packaging/resources/windows/checkout"
-          dotnet publish src/Desktop/checkout-helper/windows/StillDockCheckout.csproj -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false -o $dest
-          Get-ChildItem $dest -Include *.pdb,*.xml -Recurse | Remove-Item -Force
-          Get-ChildItem $dest | Format-Table Name, Length
-      - name: Build the EXE installer
-        shell: pwsh
+          Set-Location src
+          $qa=Join-Path $PWD '.github/windows-image-qa'
+          $stage=Join-Path $env:SD_QA_ROOT 'inner-stage'
+          & python "$qa/stage-store.py" $env:SD_QA_IMAGE $env:SD_QA_DLL $stage (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Unsigned stage inventory failed' }
+          & python "$qa/compare-jna-synthetic.py" $env:SD_QA_IMAGE "$qa/notices"
+          if ($LASTEXITCODE -ne 0) { throw 'JNA or exact notice fixture failed' }
+          Get-Content -LiteralPath (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
+      - name: Rebundle synthetic managed PE in separate temp fixture only
         run: |
-          $env:PATH = "$env:WIX\bin;$env:PATH"
-          cd src/Desktop; ./gradlew --no-daemon packageExe -x test
-          Get-ChildItem build/compose/binaries/main/exe | Format-Table Name, Length
-      - name: Name it and hash it
-        shell: pwsh
+          Set-Location src
+          $qa=Join-Path $PWD '.github/windows-image-qa'
+          $syntheticDir=New-Item -ItemType Directory -Path (Join-Path $env:SD_QA_ROOT 'synthetic')
+          $synthetic=Join-Path $syntheticDir.FullName 'StillDockCheckout.dll'
+          [IO.File]::WriteAllBytes($synthetic,[byte[]]([IO.File]::ReadAllBytes($env:SD_QA_DLL)+[Text.Encoding]::UTF8.GetBytes('SYNTHETIC QA NOT A SIGNATURE')))
+          $rebuild=Join-Path $env:SD_QA_ROOT 'rebuilt-original/StillDockCheckout.dll'
+          $bundle=Join-Path $env:SD_QA_ROOT 'bundle-DO-NOT-INSTALL'
+          $targets=Join-Path $qa 'CheckoutStoreBundle.targets'
+          dotnet publish ./Desktop/checkout-helper/windows/StillDockCheckout.csproj -c Release -r win-x64 --self-contained --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:StillDockStoreBundleMode=inject" "-p:StillDockStoreUnsignedAssembly=$rebuild" "-p:StillDockStoreSignedAssembly=$synthetic" -o $bundle *> (Join-Path $env:SD_QA_ROOT 'fixture-bundle-build.log')
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $rebuild).Hash -cne (Get-FileHash -LiteralPath $env:SD_QA_DLL).Hash) { throw 'Rebuilt original managed DLL differs' }
+          $inventory=Join-Path $env:SD_QA_ROOT 'synthetic-bundle-manifest.json'
+          & python "$qa/inventory_dotnet_bundle.py" (Join-Path $bundle StillDockCheckout.exe) $inventory
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic bundle inventory failed' }
+          & python "$qa/Check-ManagedRebundle.py" $inventory $synthetic
+          if ($LASTEXITCODE -ne 0) { throw 'Synthetic managed bundle mismatch' }
+          Remove-Item -LiteralPath $bundle,$syntheticDir.FullName -Force -Recurse
+      - name: Package prebuilt app image with WiX then prove offline original install
         run: |
-          New-Item -ItemType Directory -Force dist | Out-Null
-          $src = Get-ChildItem src/Desktop/build/compose/binaries/main/exe/*.exe | Select-Object -First 1
-          Copy-Item $src.FullName dist/StillDock-Setup.exe
-          (Get-FileHash dist/StillDock-Setup.exe -Algorithm SHA256).Hash.ToLower() + "  StillDock-Setup.exe" | Tee-Object dist/StillDock-Setup.exe.sha256
-          $sig = Get-AuthenticodeSignature dist/StillDock-Setup.exe; "signature status: $($sig.Status)" | Tee-Object dist/signature.txt
-      - name: Install silently as the runner user
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force proof | Out-Null
-          $p = Start-Process dist/StillDock-Setup.exe -ArgumentList '/quiet' -Wait -PassThru
-          "installer exit code: $($p.ExitCode)" | Tee-Object proof/install.txt
-          $dir = Join-Path $env:LOCALAPPDATA 'StillDock'
-          if (-not (Test-Path "$dir\StillDock.exe")) { Start-Sleep 10 }
-          "install dir: $(Test-Path $dir)  exe: $(Test-Path "$dir\StillDock.exe")" | Tee-Object -Append proof/install.txt
-          Get-ChildItem $dir -Recurse -Depth 4 | Where-Object { $_.FullName -match 'checkout|StillDock\.exe|\.cfg' } | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 250 | Tee-Object -Append proof/install.txt
-          Get-Content "$dir\app\StillDock.cfg" | Tee-Object proof/cfg.txt
-      - name: Start the installed app and screenshot it
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shot($f) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save($f) }
-          Start-Process (Join-Path $env:LOCALAPPDATA 'StillDock\StillDock.exe')
-          foreach ($i in 1..4) { Start-Sleep 5; Shot "proof/app-$($i*5)s.png" }
-          Get-Process StillDock -ErrorAction SilentlyContinue | Select-Object Id, MainWindowTitle, Responding | Format-Table | Out-String | Tee-Object proof/app-process.txt
-      - name: Reach the checkout window with the installed app's own classes
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          function Shot($f) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save($f) }
-          Get-Process StillDock -ErrorAction SilentlyContinue | Stop-Process -Force
-          $dir = Join-Path $env:LOCALAPPDATA 'StillDock'
-          $res = Join-Path $dir 'app\resources'
-          $p = Start-Process java -ArgumentList @('-cp', "`"$dir\app\*`"", "-Dcompose.application.resources.dir=`"$res`"", 'ci-installers/Probe.java', 'https://stilldock.com/checkout?plan=annual_now&currency=usd&install=probe0000', '25') -RedirectStandardOutput proof/probe.txt -RedirectStandardError proof/probe-err.txt -PassThru -WindowStyle Hidden
-          Start-Sleep 15
-          Shot proof/checkout-window.png
-          Get-Process | Where-Object { $_.MainWindowTitle } | Select-Object Name, MainWindowTitle | Format-Table | Out-String | Tee-Object proof/windows.txt
-          Start-Sleep 14
-          Get-Content proof/probe.txt; Get-Content proof/probe-err.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          Set-Location src
+          $qa=Join-Path $PWD '.github/windows-image-qa'
+          $folder=Join-Path $env:SD_QA_ROOT 'unsigned-installer'
+          try {
+            & "$qa/build-store-outer.ps1" -AppImage $env:SD_QA_IMAGE -WindowsIcon (Resolve-Path -LiteralPath ./Desktop/packaging/icon.ico).Path -OutputDirectory $folder -UnsignedQaFixture *> (Join-Path $env:SD_QA_ROOT 'wix.log')
+          } catch {
+            $hint='unspecified'
+            $log=Join-Path $env:SD_QA_ROOT 'wix.log'
+            if (Test-Path -LiteralPath $log) {
+              $first=Get-Content -LiteralPath $log -Raw
+              if ($first -match 'Error: Invalid Option: (-+[a-z-]+)') { $hint="Invalid option $($Matches[1])" }
+              elseif ($first -match '(CNDL[0-9]+|LGHT[0-9]+|WIX[0-9]+)') { $hint="WiX code $($Matches[1])" }
+              elseif ($first -match 'Could not find WiX') { $hint='WiX not found' }
+              elseif ($first -match 'app image') { $hint='App image metadata or input validation' }
+            }
+            throw "Unsigned prebuilt-image packaging failed: $hint"
+          }
+          & "$qa/Verify-OriginalOffline.ps1" -Image $env:SD_QA_IMAGE -Installer (Join-Path $folder StillDock-Setup.exe)
+      - name: Destroy temporary binaries and fixtures
         if: always()
-        with: { name: StillDock-Setup.exe, path: dist/StillDock-Setup.exe, if-no-files-found: error, retention-days: 7 }
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        if: always()
-        with: { name: windows-proof, path: "proof\ndist/*.sha256\ndist/signature.txt", retention-days: 7 }
+        run: |
+          $p=Join-Path $env:RUNNER_TEMP 'image-qa'
+          if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
