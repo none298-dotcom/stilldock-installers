@@ -5,13 +5,13 @@ on:
       stage:
         type: choice
         required: true
-        options: [Inner]
+        options: [CheckoutHost, Outer, Verify]
 permissions:
   contents: read
 jobs:
   produce:
-    # Exact approved unsigned Inner-only first use; no signing or follow-up stage.
-    if: ${{ inputs.stage == 'Inner' && github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main' }}
+    # Subsequent producer stages require exact reviewed predecessor plans, never sign.
+    if: ${{ contains(fromJSON('["CheckoutHost","Outer","Verify"]'), inputs.stage) && github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main' }}
     runs-on: windows-2022
     permissions:
       contents: read
