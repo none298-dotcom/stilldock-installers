@@ -1,40 +1,49 @@
-name: stilldock-windows-ms-en-us-native-capture
+name: stilldock-windows-ms-localized-native-capture
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   capture:
-    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/stilldock-ms-native-welcome-evidence' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/stilldock-ms-localized-native-art' }}
     runs-on: windows-latest
+    timeout-minutes: 22
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - name: Inspect only the exact signed native Store welcome window offline
+      - name: Capture exact installed Welcome screen in 26 Windows locales offline
         shell: pwsh
         run: |
           $root=Join-Path $env:RUNNER_TEMP 'sd-ms-screenshot-capture'
           & scripts/stage-h-windows-capture/Capture-ExactWindowsWelcome.ps1 -OutputDirectory $root
-      - name: Encrypt exact screenshot and print safe digest receipt
+      - name: Encrypt the localized native captures and print digest receipt
         shell: pwsh
         run: |
+          $ErrorActionPreference='Stop'
           $root=Join-Path $env:RUNNER_TEMP 'sd-ms-screenshot-capture'
-          $receipt=Get-Content -LiteralPath (Join-Path $root 'capture-receipt.json') -Raw | ConvertFrom-Json
-          if ($receipt.png -cne 'StillDock-Windows-en-US-Welcome.png' -or $receipt.width -lt 1366 -or $receipt.height -lt 768 -or $receipt.sourceSha256 -cne '259df30935d43e0ac5b7bcc95a59bb4cc9e07ee1ee0c8c360a55f77faab4eedc' -or $receipt.sha256 -cnotmatch '^[a-f0-9]{64}$') { throw 'Wrong exact native screenshot receipt.' }
+          $receipts=@(Get-Content -LiteralPath (Join-Path $root 'capture-receipt.json') -Raw | ConvertFrom-Json)
+          $captures=@(Get-ChildItem -LiteralPath $root -File -Filter '*.png')
+          if ($receipts.Count -ne 26 -or $captures.Count -ne 26) { throw 'Expected 26 actual native PNGs.' }
+          foreach ($p in $receipts) {
+            if ($p.png -cnotmatch '^StillDock-Windows-[a-z]{2}-[A-Z]{2}-Welcome\.png$' -or $p.width -lt 1366 -or $p.height -lt 768 -or $p.sourceSha256 -cne 'fcffd672457d8bb43b0e9ce5d444e7f5517ce06f540afa4c8354f3c248065f5f' -or (Get-FileHash -LiteralPath (Join-Path $root $p.png)).Hash -ine $p.sha256) { throw 'Wrong exact screenshot receipt.' }
+          }
           $recipient=(Get-Content -LiteralPath scripts/stage-h-windows-capture/recipient.sha256 -Raw).Trim()
           if ($recipient -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing authorized review-only public recipient.' }
-          $cipher=Join-Path $root 'StillDock-Windows-en-US-Welcome.png.sdr2'
-          & node scripts/stage-h-windows-capture/mac-transfer-envelope.mjs seal (Join-Path $root $receipt.png) scripts/stage-h-windows-capture/recipient-public.pem $cipher $receipt.sha256 $recipient 15834051554
-          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $cipher -PathType Leaf)) { throw 'Could not protect exact native screenshot.' }
-          @{purpose='review-only native candidate pending human inspection';width=$receipt.width;height=$receipt.height;sourceSha256=$receipt.sourceSha256;pngSha256=$receipt.sha256;cipherSha256=(Get-FileHash -LiteralPath $cipher).Hash.ToLowerInvariant()} | ConvertTo-Json -Compress
-      - name: Upload recipient-encrypted screenshot only
+          $zip=Join-Path $root 'StillDock-Windows-localized-Welcome.zip'
+          Compress-Archive -LiteralPath @($captures.FullName +(Join-Path $root 'capture-receipt.json')) -DestinationPath $zip
+          $sha=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant()
+          $cipher=$zip+'.sdr2'
+          & node scripts/stage-h-windows-capture/mac-transfer-envelope.mjs seal $zip scripts/stage-h-windows-capture/recipient-public.pem $cipher $sha $recipient 15841564561
+          if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $cipher -PathType Leaf)) { throw 'Could not protect the localization captures.' }
+          @{purpose='26 native Windows welcome captures pending visual check';sourceSha256=$receipts[0].sourceSha256;captureCount=$captures.Count;zipSha256=$sha;cipherSha256=(Get-FileHash -LiteralPath $cipher).Hash.ToLowerInvariant()} | ConvertTo-Json -Compress
+      - name: Upload only recipient-encrypted screenshots
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: stilldock-ms-native-welcome-encrypted
-          path: ${{ runner.temp }}/sd-ms-screenshot-capture/StillDock-Windows-en-US-Welcome.png.sdr2
+          name: stilldock-ms-localized-native-welcome-encrypted
+          path: ${{ runner.temp }}/sd-ms-screenshot-capture/StillDock-Windows-localized-Welcome.zip.sdr2
           if-no-files-found: error
           retention-days: 1
       - name: Purge temporary capture files
