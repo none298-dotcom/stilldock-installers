@@ -27,9 +27,30 @@ try {
    $src=(Resolve-Path -LiteralPath (Join-Path $InputDirectory "$leaf$inSuffix")).Path
    $dst=Join-Path (Resolve-Path -LiteralPath $OutputDirectory).Path "$leaf$outSuffix"
    [string[]]$cmd=if ($Mode -eq 'Encrypt') { @('--symmetric','--cipher-algo','AES256') } else { @('--decrypt') }
-   # Use stdin for the existing passphrase, never a process argument or artifact.
-   $env:SD_ARTIFACT_PASS | & gpg --batch --quiet --no-tty --pinentry-mode loopback --passphrase-fd 0 --output $dst @cmd -- $src
-   if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $dst -PathType Leaf)) { throw "Encrypted stage transfer failed for $leaf" }
+   # Match the producer's exact UTF-8, no BOM, single LF byte. PowerShell's
+   # native string pipeline writes CRLF on Windows; GPG includes CR in the key.
+   $utf8=[Text.UTF8Encoding]::new($false,$true)
+   $psi=[Diagnostics.ProcessStartInfo]::new('gpg')
+   $psi.UseShellExecute=$false
+   $psi.RedirectStandardInput=$true
+   $psi.StandardInputEncoding=$utf8
+   $null=$psi.Environment.Remove('SD_ARTIFACT_PASS')
+   $argv=@('--batch','--quiet','--no-tty','--pinentry-mode','loopback','--passphrase-fd','0','--output',$dst)+$cmd+@('--',$src)
+   foreach ($arg in $argv) { $psi.ArgumentList.Add($arg) }
+   $process=[Diagnostics.Process]::Start($psi)
+   try {
+     $payload=$utf8.GetBytes($env:SD_ARTIFACT_PASS + [char]10)
+     try {
+       $stream=$process.StandardInput.BaseStream
+       $stream.Write($payload,0,$payload.Length)
+       $stream.Flush()
+     } finally {
+       [Array]::Clear($payload,0,$payload.Length)
+       $process.StandardInput.Close()
+     }
+     $process.WaitForExit()
+     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $dst -PathType Leaf)) { throw "Encrypted stage transfer failed for $leaf" }
+   } finally { $process.Dispose() }
  }
 } catch {
  Remove-Item -LiteralPath $OutputDirectory -Recurse -Force
