@@ -3,8 +3,24 @@
   "producerCommit": "057aebd0a22496d7c16b3729c1c8a3f4dadfa013",
   "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
   "sourceRef": "dot/private-windows-store-producer-localized-20261204",
-  "stage": "CheckoutHost",
+  "stage": "Outer",
   "upstream": {
+    "CheckoutHost": {
+      "ciphertext": {
+        "StillDockCheckout.exe.gpg": "b1f1e40f195ec8a792141f336f2b967a504fba57a467e3af8944bed2b8a9017f"
+      },
+      "commit": "4ae446f9dbf07f2ecf4d019a622019f30532acf3",
+      "run": 47336022370,
+      "workflow": 440752055
+    },
+    "Image": {
+      "ciphertext": {
+        "StillDock-Store-Image.zip.gpg": "9f90e6aee7098632360f013868e2f85359645191cfb732df04e5dba8129b19e2"
+      },
+      "commit": "f0cfebec89800cdd9ad38ed82c6a994d8bdbcb97",
+      "run": 47333418553,
+      "workflow": 440752585
+    },
     "Inner": {
       "ciphertext": {
         "StillDock.exe.gpg": "c1c56bd1e68f85540f4c08a7ef131e281ff360f784b0b21c5c515277a468eaf0",

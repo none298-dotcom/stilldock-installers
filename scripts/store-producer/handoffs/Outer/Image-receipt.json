@@ -1,11 +1,11 @@
 {
   "approved": false,
   "ciphertext": {
-    "StillDock-Store-Image.zip.gpg": "f17cadb053e1122bcb6324e0495c9e8513bd5bbabe00279b7bba6e4d10ff4522"
+    "StillDock-Store-Image.zip.gpg": "9f90e6aee7098632360f013868e2f85359645191cfb732df04e5dba8129b19e2"
   },
   "files": {
-    "StillDock-Store-Image.zip": "afb123756f3ec53cbffface5a34d75c6061b84d254bb0a6f19af9624e1fd81a9"
+    "StillDock-Store-Image.zip": "351b0deaa46a7e4997f2e99c65bdc796a4c88f2a3d06f33164c0c023d7abe654"
   },
-  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
   "stage": "Image"
 }
