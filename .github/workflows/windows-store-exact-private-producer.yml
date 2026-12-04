@@ -5,13 +5,13 @@ on:
       stage:
         type: choice
         required: true
-        options: [Inner, CheckoutHost, Outer, Verify]
+        options: [Inner]
 permissions:
   contents: read
 jobs:
   produce:
-    # Review only: no input, variable, secret or ref can enable this job.
-    if: ${{ false && github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main' }}
+    # Exact approved unsigned Inner-only first use; no signing or follow-up stage.
+    if: ${{ inputs.stage == 'Inner' && github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main' }}
     runs-on: windows-2022
     permissions:
       contents: read
