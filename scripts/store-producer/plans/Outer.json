@@ -1,14 +1,27 @@
 {
-  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
-  "producerCommit": "4bc37fead438bbedf95c36000cb20c38e1a4517f",
-  "sourceRef": "dot/private-windows-store-producer-review",
-  "stage": "CheckoutHost",
   "approved": true,
+  "producerCommit": "4bc37fead438bbedf95c36000cb20c38e1a4517f",
+  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "sourceRef": "dot/private-windows-store-producer-review",
+  "stage": "Outer",
   "upstream": {
+    "CheckoutHost": {
+      "ciphertext": {
+        "StillDockCheckout.exe.gpg": "ca1fafa4010adea4f2d91b66731db8e7845a3172e4b8b252a536bf2796446466"
+      },
+      "commit": "11e9bdf96b7335afadd949ad88180bcafcdb5695",
+      "run": 47319934934,
+      "workflow": 440752055
+    },
+    "Image": {
+      "ciphertext": {
+        "StillDock-Store-Image.zip.gpg": "f17cadb053e1122bcb6324e0495c9e8513bd5bbabe00279b7bba6e4d10ff4522"
+      },
+      "commit": "5693b8e9e3eb87b070ceaaa7fce4b2ddca51cc8e",
+      "run": 47315752127,
+      "workflow": 440752585
+    },
     "Inner": {
-      "run": 47317520055,
-      "workflow": 440752055,
-      "commit": "f29919eff96057b6fad5684f6b472daa8d197801",
       "ciphertext": {
         "StillDock.exe.gpg": "a217ab911f97d16bebed386151ad033a64757909e4676e14c88749907fe1c366",
         "StillDockCheckout.dll.gpg": "7b1c89ac3f3ff60f68162f1d186e51a52a8c5cf4c3b573696eca36b102d97deb",
@@ -17,7 +30,10 @@
         "jnidispatch-x64.dll.gpg": "d314867703f9170fe589d71416768ee290336aaebef2cbee1384d5e34d2d3bc7",
         "jnidispatch-x86.dll.gpg": "0fa43a32b70e4cd47ff90151b4c3cd3ec167604bdd4dbe58abe73c61cb3f8548",
         "skiko-windows-x64.dll.gpg": "ce0487b7628c7bb91ebef075ed6d24f0840b4bbe59b529cd68f54b040bdd38cb"
-      }
+      },
+      "commit": "f29919eff96057b6fad5684f6b472daa8d197801",
+      "run": 47317520055,
+      "workflow": 440752055
     }
   }
 }

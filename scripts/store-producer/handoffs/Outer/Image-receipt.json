@@ -1,0 +1,11 @@
+{
+  "approved": false,
+  "ciphertext": {
+    "StillDock-Store-Image.zip.gpg": "f17cadb053e1122bcb6324e0495c9e8513bd5bbabe00279b7bba6e4d10ff4522"
+  },
+  "files": {
+    "StillDock-Store-Image.zip": "afb123756f3ec53cbffface5a34d75c6061b84d254bb0a6f19af9624e1fd81a9"
+  },
+  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "stage": "Image"
+}
