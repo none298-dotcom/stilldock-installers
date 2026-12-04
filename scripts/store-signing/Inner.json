@@ -1,0 +1,28 @@
+{
+  "approved": true,
+  "files": {
+    "StillDock.exe": "689174f423270991c8693fe88cfaba4bd48ed751852dfa4e617d6dcb78015446",
+    "StillDockCheckout.dll": "a670ec34e0b50c37d0763e0d4322f735fa2c34a8c15695a250a069a2994a855c",
+    "StillDockVideo.exe": "4c6cc07dc35bc0282ab4f771bd9099b20332810bc23c2fb02d41c5f118959a6c",
+    "jnidispatch-arm64.dll": "29fe4c6371b0b1685909c5b5f69d4976244006f81a2ffc9342a8948bbd8fa8a0",
+    "jnidispatch-x64.dll": "13b2cac3f50368ab97fa2e3b0d0d2cb612f68449d5bbd6de187fc85ee4469d03",
+    "jnidispatch-x86.dll": "1b06cba48eea2ad4881bc88a2749e40500dbc87c1a2149290eb61d473a64e4c1",
+    "skiko-windows-x64.dll": "3ce1b2621ce4905333064341568d0e9493efc0d4971a63b096261c774bc6e5a8"
+  },
+  "pipelineSha": "5693b8e9e3eb87b070ceaaa7fce4b2ddca51cc8e",
+  "run": 47315752127,
+  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "sourceWorkflowId": 440752585,
+  "stage": "Inner",
+  "artifactId": 15831760264,
+  "artifactDigest": "sha256:80ad88c8cb03c0e9fd0fdab7ac2bea940c8aa36efe6072ee6ae7ea6e505a7044",
+  "ciphertext": {
+    "StillDock.exe.gpg": "4b376f13141343fde191341e5cbb430a2ce0ae28749b320ee899c06e1f09b31c",
+    "StillDockVideo.exe.gpg": "d8168efcb67eaa0931dd4832cc6d3f772b2170ae3185d7bda7dac8ac199ff74c",
+    "StillDockCheckout.dll.gpg": "8c66d60923dcce9f14f2ac9a39c4f0a3381a68a12afbf890908355e4b3b94531",
+    "skiko-windows-x64.dll.gpg": "b05c3466bf163736cfd0a46214c09e1107ee7b6a5f8f9c906026622b367ce0b0",
+    "jnidispatch-x86.dll.gpg": "d13902b689aa119147dbc88761ab5400c63c1f0a56c8b0dc5850df7a6e0a5ee0",
+    "jnidispatch-x64.dll.gpg": "bcea15e05581fcc75fc6e455621689bc12f3aa67e22c5bc2c214f00d84d6f153",
+    "jnidispatch-arm64.dll.gpg": "ef2e1b0e95203a46154686a1fb7d42b5291124f4dd553652738b51a188606a3c"
+  }
+}
