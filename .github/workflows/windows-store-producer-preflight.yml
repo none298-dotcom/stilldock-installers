@@ -1,0 +1,36 @@
+name: windows-store-producer-preflight
+on:
+  workflow_dispatch:
+    inputs:
+      stage:
+        type: choice
+        required: true
+        options: [Inner, CheckoutHost, Outer, Verify]
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/main'
+    runs-on: windows-2022
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate the reviewed plan and exact encrypted predecessors
+        shell: pwsh
+        env:
+          STAGE: ${{ inputs.stage }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $plan = "scripts/store-producer/plans/$env:STAGE.json"
+          if (-not (Test-Path -LiteralPath $plan -PathType Leaf)) { throw 'Producer stage is disabled: no reviewed plan.' }
+          & scripts/store-producer/Invoke-ProducerContract.ps1 -Stage $env:STAGE -PlanFile $plan -Scratch (Join-Path $env:RUNNER_TEMP 'stilldock-producer-preflight')
+      - name: Purge isolated encrypted predecessor fixtures
+        if: always()
+        shell: pwsh
+        run: |
+          $p=Join-Path $env:RUNNER_TEMP 'stilldock-producer-preflight'
+          if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force -Recurse }
