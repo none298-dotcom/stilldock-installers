@@ -86,6 +86,13 @@ jobs:
           if set(seen)!=set(target):
               raise SystemExit("Packaged app is missing locale catalogs")
           print("PackagedCatalogExact=25/25; no translation values disclosed")
+          import importlib.util
+          qa=pathlib.Path(".github/windows-image-qa")
+          spec=importlib.util.spec_from_file_location("store_repack", qa / "store-repack.py")
+          module=importlib.util.module_from_spec(spec)
+          spec.loader.exec_module(module)
+          module.install_notices(qa / "notices", pathlib.Path(os.environ["SD_QA_IMAGE"]), qa_only=True)
+          print("Required exact third-party notices staged; no synthetic binaries")
           '@ | python -
           if ($LASTEXITCODE -ne 0) { throw 'Packaged catalog proof failed' }
       - name: Package prebuilt app image with WiX then prove offline original install
