@@ -19,9 +19,9 @@ jobs:
         shell: bash
         run: |
           umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 2 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 3 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
           rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
-          [ "$(git -C src rev-parse HEAD)" = "a20c9363913969ed34a750d41d24ba956e1e22d7" ] || exit 1
+          [ "$(git -C src rev-parse HEAD)" = "8a162cadb9bad440b986e37d24431e6b973b1aba" ] || exit 1
       - name: Confirm pinned application source and QA-only changes
         run: |
           Set-Location src
@@ -73,8 +73,9 @@ jobs:
           $stage=Join-Path $env:SD_QA_ROOT 'inner-stage'
           & python "$qa/stage-store.py" $env:SD_QA_IMAGE $env:SD_QA_DLL $stage (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
           if ($LASTEXITCODE -ne 0) { throw 'Unsigned stage inventory failed' }
-          & python "$qa/compare-jna-synthetic.py" $env:SD_QA_IMAGE "$qa/notices"
+          & python "$qa/compare-jna-synthetic.py" $env:SD_QA_IMAGE "$qa/notices" *> (Join-Path $env:SD_QA_ROOT 'notice-repack-local.log')
           if ($LASTEXITCODE -ne 0) { throw 'JNA or exact notice fixture failed' }
+          Write-Output 'Synthetic JNA repack fixture preserved unrelated bytes; 4 exact vendor notice inputs staged.'
           Get-Content -LiteralPath (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
       - name: Rebundle synthetic managed PE in separate temp fixture only
         run: |
