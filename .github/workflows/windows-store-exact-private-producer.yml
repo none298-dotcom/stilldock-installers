@@ -1,4 +1,4 @@
-name: stilldock-windows-ms-five-localized-feature-scenes
+name: stilldock-windows-ms-six-localized-feature-scenes
 on:
   workflow_dispatch:
     inputs:
@@ -31,18 +31,21 @@ jobs:
           $root=Join-Path $env:RUNNER_TEMP 'sd-ms-screenshot-capture'
           & scripts/stage-h-windows-capture/Capture-ExactWindowsWelcome.ps1 -OutputDirectory $root -Batch $env:CAPTURE_BATCH
       - name: Encrypt the localized native captures and print digest receipt
+        id: encrypt
+        if: always()
         env:
           CAPTURE_BATCH: ${{ inputs.batch }}
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $root=Join-Path $env:RUNNER_TEMP 'sd-ms-screenshot-capture'
+          if (-not (Test-Path -LiteralPath (Join-Path $root 'capture-receipt.json'))) { Write-Output 'No validated captures to encrypt.'; exit 0 }
           $receipts=@(Get-Content -LiteralPath (Join-Path $root 'capture-receipt.json') -Raw | ConvertFrom-Json)
           $captures=@(Get-ChildItem -LiteralPath $root -File -Filter '*.png')
-          $expected=@{pilot=20;A=40;B=35;C=35}[$env:CAPTURE_BATCH]
-          if ($receipts.Count -ne $expected -or $captures.Count -ne $expected) { throw 'Incorrect number of native PNGs.' }
+          $expected=@{pilot=24;A=48;B=42;C=42}[$env:CAPTURE_BATCH]
+          if ($receipts.Count -lt 1 -or $receipts.Count -gt $expected -or $captures.Count -ne $receipts.Count) { throw 'Incorrect number of native PNGs.' }
           foreach ($p in $receipts) {
-            if ($p.png -cnotmatch '^StillDock-Windows-[a-z]{2}-[A-Z]{2}-(DockLocks|KeyGuards|Alerts|AddDevices|SampleMac)\.png$' -or $p.width -lt 1366 -or $p.height -lt 768 -or $p.sourceSha256 -cne 'fcffd672457d8bb43b0e9ce5d444e7f5517ce06f540afa4c8354f3c248065f5f' -or (Get-FileHash -LiteralPath (Join-Path $root $p.png)).Hash -ine $p.sha256) { throw 'Wrong exact screenshot receipt.' }
+            if ($p.png -cnotmatch '^StillDock-Windows-[a-z]{2}-[A-Z]{2}-(Welcome|DockLocks|KeyGuards|Alerts|AddDevices|LastQuestion)\.png$' -or $p.width -lt 1366 -or $p.height -lt 768 -or $p.sourceSha256 -cne 'fcffd672457d8bb43b0e9ce5d444e7f5517ce06f540afa4c8354f3c248065f5f' -or (Get-FileHash -LiteralPath (Join-Path $root $p.png)).Hash -ine $p.sha256) { throw 'Wrong exact screenshot receipt.' }
           }
           $recipient=(Get-Content -LiteralPath scripts/stage-h-windows-capture/recipient.sha256 -Raw).Trim()
           if ($recipient -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing authorized review-only public recipient.' }
@@ -52,8 +55,10 @@ jobs:
           $cipher=$zip+'.sdr2'
           & node scripts/stage-h-windows-capture/mac-transfer-envelope.mjs seal $zip scripts/stage-h-windows-capture/recipient-public.pem $cipher $sha $recipient 15841564561
           if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $cipher -PathType Leaf)) { throw 'Could not protect the localization captures.' }
+          'sealed=true' >> $env:GITHUB_OUTPUT
           @{purpose='native Windows feature scenes pending visual check';sourceSha256=$receipts[0].sourceSha256;captureCount=$captures.Count;zipSha256=$sha;cipherSha256=(Get-FileHash -LiteralPath $cipher).Hash.ToLowerInvariant()} | ConvertTo-Json -Compress
       - name: Upload only recipient-encrypted screenshots
+        if: always() && steps.encrypt.outputs.sealed == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: stilldock-ms-localized-native-scenes-encrypted

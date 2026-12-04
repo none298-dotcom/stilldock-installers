@@ -70,6 +70,7 @@ $modeChanged=$false
 $work=(New-Item -ItemType Directory -Path $OutputDirectory).FullName
 $rules=[Collections.Generic.List[string]]::new()
 $launched=$null
+$cfgBytes=$null
 $originalOptions=$env:JAVA_TOOL_OPTIONS
 $originalAppData=$env:APPDATA
 function Stop-ExactLocaleLauncher([string]$path,[DateTime]$launchTime,[string]$tag) {
@@ -132,6 +133,10 @@ try {
   $launcher=Join-Path $install 'StillDock.exe'
   $cfg=Join-Path $install 'app/StillDock.cfg'
   if (-not (Test-Path -LiteralPath $launcher) -or -not (Select-String -LiteralPath $cfg -SimpleMatch 'stilldock.channel=store' -Quiet)) { throw 'Not the exact installed Store launcher.' }
+  $cfgBytes=[IO.File]::ReadAllBytes($cfg)
+  $cfgText=[IO.File]::ReadAllText($cfg)
+  $cfgSha=(Get-FileHash -LiteralPath $cfg).Hash
+  if ([regex]::Matches($cfgText,'(?m)^\[JavaOptions\]\r?$').Count -ne 1) { throw 'Expected one installed jpackage JavaOptions section.' }
   foreach ($p in (Get-ChildItem -LiteralPath $install -Recurse -File -Include *.exe)) { Disable-Program-Network $p.FullName }
   $localeMap=[ordered]@{
     'en-US'='en US'; 'ar-SA'='ar SA'; 'da-DK'='da DK'; 'de-DE'='de DE';
@@ -199,6 +204,10 @@ try {
     Start-Sleep -Milliseconds 550
   }
   $receipts=[Collections.Generic.List[object]]::new()
+  $failures=[Collections.Generic.List[string]]::new()
+  function Write-Receipts {
+    ConvertTo-Json -InputObject @($receipts.ToArray()) -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'capture-receipt.json') -Encoding utf8
+  }
   function Save-ExactScene($win,[string]$scene,[string]$key) {
     $hit=Get-NativeAnchor $win $key
     $r=$win.rect
@@ -213,7 +222,8 @@ try {
       if ($colors.Count -lt 18) { throw "No painted app scene $tag/$scene." }
       $img.Save($output,[Drawing.Imaging.ImageFormat]::Png)
     } finally { if($g){$g.Dispose()};$img.Dispose() }
-    $receipts.Add([ordered]@{sourceSha256=$sha;locale=$tag;scene=$scene;width=$r.W;height=$r.H;png=$file;sha256=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant();verifiedNativeAXAnchor=$key;anchorBounds=@($hit.x,$hit.y,$hit.width,$hit.height);demoData=($scene -eq 'SampleMac');status='native candidate pending visual inspection'})
+    $receipts.Add([ordered]@{sourceSha256=$sha;locale=$tag;scene=$scene;width=$r.W;height=$r.H;png=$file;sha256=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant();verifiedNativeAXAnchor=$key;anchorBounds=@($hit.x,$hit.y,$hit.width,$hit.height);demoData=$false;status='native candidate pending visual inspection'})
+    Write-Receipts
     Write-Output "Native proof captured: $tag/$scene."
   }
   foreach ($tag in $tags) {
@@ -221,38 +231,50 @@ try {
     $words=$anchors[$localeKey]
     if (!$words) { throw "Unknown exact locale $tag." }
     $settings=$localeMap[$tag] -split ' '
-    $options="-Duser.language=$($settings[0]) -Duser.country=$($settings[1]) -Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge"
-    if ($settings.Count -gt 2) { $options+=" -Duser.script=$($settings[2])" }
-    $env:JAVA_TOOL_OPTIONS=$options
+    $properties=@(
+      "-Duser.language=$($settings[0])","-Duser.country=$($settings[1])",
+      "-Duser.language.display=$($settings[0])","-Duser.country.display=$($settings[1])",
+      '-Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge'
+    )
+    if ($settings.Count -gt 2) { $properties+=@("-Duser.script=$($settings[2])","-Duser.script.display=$($settings[2])") }
+    $added=(($properties | ForEach-Object { "java-options=$_" }) -join "`r`n")
+    # Child JVM of the exact signed launcher, with its original config restored per attempt.
+    $configured=[regex]::Replace($cfgText,'(?m)^\[JavaOptions\]\r?$',"[JavaOptions]`r`n$added`r")
+    $env:JAVA_TOOL_OPTIONS=$null
     $env:APPDATA=(New-Item -ItemType Directory -Path (Join-Path $work "profile-$tag")).FullName
     $launchTime=[DateTime]::UtcNow
-    $launched=Start-Process -FilePath $launcher -PassThru
-    $win=Find-ExactWindow
-    $null=Get-NativeAnchor $win 'welcome_title'
-    Click-ExactAnchor $win 'continue_pick_locks'
-    Save-ExactScene $win 'DockLocks' 'locks_title'
-    Click-ExactAnchor $win 'continue_key_guards'
-    Save-ExactScene $win 'KeyGuards' 'keys_title'
-    Click-ExactAnchor $win 'continue_keeping_still'
-    Save-ExactScene $win 'Alerts' 'alerts_title'
-    Click-ExactAnchor $win 'devices_maybe_later'
-    Save-ExactScene $win 'AddDevices' 'devices_title'
-    Stop-ExactLocaleLauncher $launcher $launchTime $tag
-    $env:JAVA_TOOL_OPTIONS=$options+' -Dstilldock.demo=true'
-    $launchTime=[DateTime]::UtcNow
-    $launched=Start-Process -FilePath $launcher -PassThru
-    $win=Find-ExactWindow
-    Save-ExactScene $win 'SampleMac' 'section_dock_locks'
-    Stop-ExactLocaleLauncher $launcher $launchTime $tag
-    $launched=$null
-    Remove-Item -LiteralPath $env:APPDATA -Recurse -Force
-    $localeReceipts=@($receipts | Where-Object { $_.locale -ceq $tag })
-    if (@($localeReceipts.sha256 | Sort-Object -Unique).Count -ne 5) { throw "Duplicate or incomplete scenes in $tag." }
+    try {
+      [IO.File]::WriteAllText($cfg,$configured,[Text.UTF8Encoding]::new($false))
+      $launched=Start-Process -FilePath $launcher -PassThru
+      $win=Find-ExactWindow
+      Save-ExactScene $win 'Welcome' 'welcome_title'
+      Click-ExactAnchor $win 'continue_pick_locks'
+      Save-ExactScene $win 'DockLocks' 'locks_title'
+      Click-ExactAnchor $win 'continue_key_guards'
+      Save-ExactScene $win 'KeyGuards' 'keys_title'
+      Click-ExactAnchor $win 'continue_keeping_still'
+      Save-ExactScene $win 'Alerts' 'alerts_title'
+      Click-ExactAnchor $win 'devices_maybe_later'
+      Save-ExactScene $win 'AddDevices' 'devices_title'
+      Click-ExactAnchor $win 'devices_maybe_later'
+      Save-ExactScene $win 'LastQuestion' 'last_title'
+      $localeReceipts=@($receipts | Where-Object { $_.locale -ceq $tag })
+      if (@($localeReceipts.sha256 | Sort-Object -Unique).Count -ne 6) { throw "Duplicate or incomplete scenes in $tag." }
+    } catch {
+      $failures.Add("$tag - $($_.Exception.Message)")
+      Write-Warning $failures[$failures.Count-1]
+    } finally {
+      [IO.File]::WriteAllBytes($cfg,$cfgBytes)
+      if ((Get-FileHash -LiteralPath $cfg).Hash -cne $cfgSha) { throw 'Installed launcher config restoration failed.' }
+      Stop-ExactLocaleLauncher $launcher $launchTime $tag
+      $launched=$null
+      Remove-Item -LiteralPath $env:APPDATA -Recurse -Force
+    }
   }
-  if ($receipts.Count -ne $tags.Count*5) { throw 'Wrong exact scene count.' }
-  $receipts | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'capture-receipt.json') -Encoding utf8
+  if ($failures.Count -or $receipts.Count -ne $tags.Count*6) { throw "Incomplete genuine capture. $($receipts.Count)/$($tags.Count*6); $($failures.Count) locale failures." }
   Remove-Item -LiteralPath $installer -Force
 } finally {
+  if ($cfgBytes) { [IO.File]::WriteAllBytes($cfg,$cfgBytes) }
   $env:APPDATA=$originalAppData
   $env:JAVA_TOOL_OPTIONS=$originalOptions
   if ($launched) { Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object Path -IEQ $launcher | Stop-Process -Force -ErrorAction SilentlyContinue }
