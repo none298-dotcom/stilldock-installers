@@ -1,0 +1,8 @@
+{
+  "stage": "Inner",
+  "approved": true,
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
+  "producerCommit": "aed0eef4ebd425d7f682517395d08535686fab15",
+  "sourceRef": "dot/private-windows-store-producer-localized-20261204",
+  "upstream": {}
+}
