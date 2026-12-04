@@ -1,0 +1,17 @@
+{
+  "approved": true,
+  "producerCommit": "057aebd0a22496d7c16b3729c1c8a3f4dadfa013",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
+  "sourceRef": "dot/private-windows-store-producer-localized-20261204",
+  "stage": "Verify",
+  "upstream": {
+    "Outer": {
+      "ciphertext": {
+        "StillDock-Setup.exe.gpg": "08ceb8598077f97e9d9ecf07015d23973a5a82fb530a2b0ee375e49d0bb648ee"
+      },
+      "commit": "f6749f52f2c9e6b9cd97eebbd079fab1cd8c56b5",
+      "run": 47337762654,
+      "workflow": 440752055
+    }
+  }
+}

@@ -1,11 +1,11 @@
 {
   "approved": false,
   "ciphertext": {
-    "StillDock-Setup.exe.gpg": "e2a552dd31e39417c6d27d8cf97a298c064302f3ff36ccaafc66f6aa020c8405"
+    "StillDock-Setup.exe.gpg": "08ceb8598077f97e9d9ecf07015d23973a5a82fb530a2b0ee375e49d0bb648ee"
   },
   "files": {
-    "StillDock-Setup.exe": "259df30935d43e0ac5b7bcc95a59bb4cc9e07ee1ee0c8c360a55f77faab4eedc"
+    "StillDock-Setup.exe": "fcffd672457d8bb43b0e9ce5d444e7f5517ce06f540afa4c8354f3c248065f5f"
   },
-  "source": "96044c535b1cd28e360ce1b4c09c0da52b4ae27e",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
   "stage": "Outer"
 }
