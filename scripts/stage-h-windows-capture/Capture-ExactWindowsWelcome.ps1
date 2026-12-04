@@ -70,6 +70,29 @@ $rules=[Collections.Generic.List[string]]::new()
 $launched=$null
 $originalOptions=$env:JAVA_TOOL_OPTIONS
 $originalAppData=$env:APPDATA
+function Stop-ExactLocaleLauncher([string]$path,[Diagnostics.Process]$owner,[string]$tag) {
+  $notBefore=$owner.StartTime.ToUniversalTime().AddSeconds(-1)
+  $deadline=[DateTime]::UtcNow.AddSeconds(19)
+  $quiet=0
+  do {
+    $matches=@(Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object { $_.Path -ieq $path })
+    if (!$matches.Count) {
+      $quiet++
+      if ($quiet -ge 3) { return }
+    } else {
+      $quiet=0
+      foreach ($candidate in $matches) {
+        if ($candidate.StartTime.ToUniversalTime() -lt $notBefore) { throw "Found preexisting launcher for $tag; do not terminate it." }
+        $current=Get-Process -Id $candidate.Id -ErrorAction SilentlyContinue
+        if ($current -and $current.Path -ieq $path -and $current.StartTime -eq $candidate.StartTime) {
+          & taskkill.exe /PID $candidate.Id /T /F 2>&1 | Out-Null
+        }
+      }
+    }
+    Start-Sleep -Milliseconds 450
+  } while ([DateTime]::UtcNow -lt $deadline)
+  throw "Owned locale launcher did not cleanly exit: $tag."
+}
 try {
   # Match TLV native art path; actual geometry, foreground and rendered pixels remain required.
   try {
@@ -156,11 +179,8 @@ try {
     } while ([DateTime]::UtcNow -lt $limit)
     if (-not $evidence) { throw 'No fully visible, nonblank, native 1366x768 app window verified without a live account; no capture produced.' }
     $receipts.Add($evidence)
-    $matches=@(Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object Path -IEQ $launcher)
-    if ($matches.Count -lt 1) { throw "Captured launcher disappeared for $tag." }
-    $matches | Stop-Process -Force
-    $matches | Wait-Process -Timeout 12 -ErrorAction SilentlyContinue
-    if (Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object Path -IEQ $launcher) { throw "Exact locale process still active: $tag." }
+    Stop-ExactLocaleLauncher $launcher $launched $tag
+    Write-Output "Native Welcome captured: $tag"
     $launched=$null
     Remove-Item -LiteralPath $env:APPDATA -Recurse -Force
   }
