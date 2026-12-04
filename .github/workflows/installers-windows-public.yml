@@ -1,11 +1,11 @@
-name: windows-store-unsigned-prebuilt-image-qa
+name: windows-store-localized-native-qa
 on:
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   exact-image:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/sd-unsigned-prebuilt-image-qa-2026-12-04'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'none298-dotcom/stilldock-installers' && github.ref == 'refs/heads/dot/sd-localized-native-qa-20261204'
     runs-on: windows-2022
     timeout-minutes: 45
     defaults:
@@ -15,17 +15,17 @@ jobs:
       - name: Fetch private source (read-only deploy key)
         env:
           KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
-          REF: dot/private-win-mf-image-qa-2026-12-04
+          REF: dot/private-win-localized-native-20261204
         shell: bash
         run: |
           umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
           GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 3 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
           rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
-          [ "$(git -C src rev-parse HEAD)" = "8a162cadb9bad440b986e37d24431e6b973b1aba" ] || exit 1
+          [ "$(git -C src rev-parse HEAD)" = "7123d8a54c77e1cf2d409668f3c2ed8ff296edbd" ] || exit 1
       - name: Confirm pinned application source and QA-only changes
         run: |
           Set-Location src
-          $source='96044c535b1cd28e360ce1b4c09c0da52b4ae27e'
+          $source='706bc14f30a5d285314f9e3ba0080109dc98eca9'
           git merge-base --is-ancestor $source HEAD
           if ($LASTEXITCODE -ne 0) { throw 'Wrong production source base' }
           $changed=@(git diff --name-only "$source..HEAD")
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9
         with:
           dotnet-version: '8.0.x'
-      - name: Build unchanged app image and check Store dependencies
+      - name: Build exact localized app image and check Store dependencies
         run: |
           Set-Location src
           $ErrorActionPreference='Stop'
@@ -66,35 +66,28 @@ jobs:
           "SD_QA_ROOT=$fixture" >> $env:GITHUB_ENV
           "SD_QA_DLL=$captured" >> $env:GITHUB_ENV
           "OriginalAppImageReady=1; ForbiddenMediaDependencies=0"
-      - name: Digest staging, disposable repack and preserved license notices
+      - name: Verify all 25 localized catalogs in the packaged Windows image
         run: |
           Set-Location src
-          $qa=Join-Path $PWD '.github/windows-image-qa'
-          $stage=Join-Path $env:SD_QA_ROOT 'inner-stage'
-          & python "$qa/stage-store.py" $env:SD_QA_IMAGE $env:SD_QA_DLL $stage (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
-          if ($LASTEXITCODE -ne 0) { throw 'Unsigned stage inventory failed' }
-          & python "$qa/compare-jna-synthetic.py" $env:SD_QA_IMAGE "$qa/notices" *> (Join-Path $env:SD_QA_ROOT 'notice-repack-local.log')
-          if ($LASTEXITCODE -ne 0) { throw 'JNA or exact notice fixture failed' }
-          Write-Output 'Synthetic JNA repack fixture preserved unrelated bytes; 4 exact vendor notice inputs staged.'
-          Get-Content -LiteralPath (Join-Path $env:SD_QA_ROOT 'stage-hashes.json')
-      - name: Rebundle synthetic managed PE in separate temp fixture only
-        run: |
-          Set-Location src
-          $qa=Join-Path $PWD '.github/windows-image-qa'
-          $syntheticDir=New-Item -ItemType Directory -Path (Join-Path $env:SD_QA_ROOT 'synthetic')
-          $synthetic=Join-Path $syntheticDir.FullName 'StillDockCheckout.dll'
-          [IO.File]::WriteAllBytes($synthetic,[byte[]]([IO.File]::ReadAllBytes($env:SD_QA_DLL)+[Text.Encoding]::UTF8.GetBytes('SYNTHETIC QA NOT A SIGNATURE')))
-          $rebuild=Join-Path $env:SD_QA_ROOT 'rebuilt-original/StillDockCheckout.dll'
-          $bundle=Join-Path $env:SD_QA_ROOT 'bundle-DO-NOT-INSTALL'
-          $targets=Join-Path $qa 'CheckoutStoreBundle.targets'
-          dotnet publish ./Desktop/checkout-helper/windows/StillDockCheckout.csproj -c Release -r win-x64 --self-contained --no-restore -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=none -p:DebugSymbols=false "-p:CustomAfterMicrosoftCommonTargets=$targets" "-p:StillDockStoreBundleMode=inject" "-p:StillDockStoreUnsignedAssembly=$rebuild" "-p:StillDockStoreSignedAssembly=$synthetic" -o $bundle *> (Join-Path $env:SD_QA_ROOT 'fixture-bundle-build.log')
-          if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $rebuild).Hash -cne (Get-FileHash -LiteralPath $env:SD_QA_DLL).Hash) { throw 'Rebuilt original managed DLL differs' }
-          $inventory=Join-Path $env:SD_QA_ROOT 'synthetic-bundle-manifest.json'
-          & python "$qa/inventory_dotnet_bundle.py" (Join-Path $bundle StillDockCheckout.exe) $inventory
-          if ($LASTEXITCODE -ne 0) { throw 'Synthetic bundle inventory failed' }
-          & python "$qa/Check-ManagedRebundle.py" $inventory $synthetic
-          if ($LASTEXITCODE -ne 0) { throw 'Synthetic managed bundle mismatch' }
-          Remove-Item -LiteralPath $bundle,$syntheticDir.FullName -Force -Recurse
+          $ErrorActionPreference='Stop'
+          @'
+          import os, pathlib, zipfile
+          root=pathlib.Path("Desktop/src/main/resources")
+          target={f.relative_to(root).as_posix(): f.read_bytes() for f in (root / "localization").glob("DesktopUI_*.properties")}
+          if len(target)!=25:
+              raise SystemExit("Wrong locale source count")
+          seen={}
+          for jar in (pathlib.Path(os.environ["SD_QA_IMAGE"]) / "app").rglob("*.jar"):
+              with zipfile.ZipFile(jar) as z:
+                  for name in set(z.namelist()) & target.keys():
+                      if name in seen or z.read(name) != target[name]:
+                          raise SystemExit("Duplicate or altered packaged catalog")
+                      seen[name]=True
+          if set(seen)!=set(target):
+              raise SystemExit("Packaged app is missing locale catalogs")
+          print("PackagedCatalogExact=25/25; no translation values disclosed")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged catalog proof failed' }
       - name: Package prebuilt app image with WiX then prove offline original install
         run: |
           Set-Location src
