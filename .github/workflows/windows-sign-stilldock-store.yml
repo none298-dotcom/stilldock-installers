@@ -4,13 +4,13 @@ on:
     inputs:
       stage:
         type: choice
-        options: [Inner]
+        options: [CheckoutHost]
         required: true
 permissions:
   contents: read
 jobs:
   sign:
-    if: inputs.stage == 'Inner' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'none298-dotcom/stilldock-installers'
+    if: inputs.stage == 'CheckoutHost' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'none298-dotcom/stilldock-installers'
     runs-on: windows-2022
     permissions:
       contents: read
@@ -36,7 +36,7 @@ jobs:
           $run = gh api "repos/none298-dotcom/stilldock-installers/actions/runs/$($plan.run)" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or $run.head_sha -cne $plan.pipelineSha -or $run.head_branch -cne 'main' -or $run.workflow_id -ne $plan.sourceWorkflowId -or $run.conclusion -cne 'success') { throw 'Provenance mismatch' }
           $artifact = gh api "repos/none298-dotcom/stilldock-installers/actions/artifacts/$($plan.artifactId)" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.id -ne $plan.artifactId -or $artifact.name -cne 'stilldock-store-exact-Inner-unsigned' -or $artifact.digest -cne $plan.artifactDigest -or $artifact.workflow_run.id -ne $plan.run -or $artifact.workflow_run.head_sha -cne $plan.pipelineSha) { throw 'Incorrect exact approved Inner artifact.' }
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.id -ne $plan.artifactId -or $artifact.name -cne "stilldock-store-exact-$name-unsigned" -or $artifact.digest -cne $plan.artifactDigest -or $artifact.workflow_run.id -ne $plan.run -or $artifact.workflow_run.head_sha -cne $plan.pipelineSha) { throw 'Incorrect exact approved stage artifact.' }
           "run=$($plan.run)" >> $env:GITHUB_OUTPUT
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -44,10 +44,10 @@ jobs:
           path: encrypted-inputs
           run-id: ${{ steps.plan.outputs.run }}
           github-token: ${{ github.token }}
-      - name: Verify exact Inner ciphertext digests before decryption or Azure
+      - name: Verify exact stage ciphertext digests before decryption or Azure
         shell: pwsh
         run: |
-          & scripts/store-signing/Assert-InnerCiphertext.ps1 -Directory encrypted-inputs -Pins scripts/store-signing/Inner.json
+          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-inputs -Pins scripts/store-signing/CheckoutHost.json -Stage CheckoutHost
       - name: Decrypt only stage files into isolated signing directory
         shell: pwsh
         env:
@@ -94,7 +94,7 @@ jobs:
       - name: Emit signed ciphertext digest receipt (no binaries)
         shell: pwsh
         run: |
-          & scripts/store-signing/Assert-InnerCiphertext.ps1 -Directory encrypted-output -Pins scripts/store-signing/Inner.json -EmitSignedReceipt
+          & scripts/store-signing/Assert-SingleStageCiphertext.ps1 -Directory encrypted-output -Pins scripts/store-signing/CheckoutHost.json -Stage CheckoutHost -EmitSignedReceipt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: stilldock-store-exact-${{ inputs.stage }}-signed

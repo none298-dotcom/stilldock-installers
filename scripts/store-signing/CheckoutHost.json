@@ -1,0 +1,16 @@
+{
+  "approved": true,
+  "stage": "CheckoutHost",
+  "source": "706bc14f30a5d285314f9e3ba0080109dc98eca9",
+  "run": 47335396282,
+  "pipelineSha": "7f59d026972c1d5f43bf8797a1245f200a516738",
+  "sourceWorkflowId": 440752585,
+  "artifactId": 15841567897,
+  "artifactDigest": "sha256:90194c2240a91ec1aa02669a95338f5466f8d2aada33034565ccff18766fee23",
+  "files": {
+    "StillDockCheckout.exe": "e1f2cb1f510f27095bb8707eb6f63fe55981830927b0dd2ff4139f0be3f37357"
+  },
+  "ciphertext": {
+    "StillDockCheckout.exe.gpg": "354e302689d295b46320e2fb497b79c479773fdcf941033bbe59faca01e88d46"
+  }
+}
