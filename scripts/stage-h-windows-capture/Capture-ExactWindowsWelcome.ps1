@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputDirectory)
+param([Parameter(Mandatory)][string]$OutputDirectory,[ValidateSet("pilot","A","B","C")][string]$Batch="pilot")
 $ErrorActionPreference='Stop'
 if (-not $IsWindows -or $env:CI -ne 'true') { throw 'Use the isolated native Windows test runner.' }
 if (Test-Path -LiteralPath $OutputDirectory) { throw 'Use new private capture scratch.' }
@@ -37,6 +37,8 @@ public static class SdNativeCapture {
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Pt p);
   [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr h,uint flags);
+  [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
+  [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint dx,uint dy,uint data,UIntPtr extra);
   public static Mode NewMode() {
     Mode mode=new Mode();mode.Size=(short)Marshal.SizeOf(typeof(Mode));return mode;
   }
@@ -70,8 +72,8 @@ $rules=[Collections.Generic.List[string]]::new()
 $launched=$null
 $originalOptions=$env:JAVA_TOOL_OPTIONS
 $originalAppData=$env:APPDATA
-function Stop-ExactLocaleLauncher([string]$path,[Diagnostics.Process]$owner,[string]$tag) {
-  $notBefore=$owner.StartTime.ToUniversalTime().AddSeconds(-1)
+function Stop-ExactLocaleLauncher([string]$path,[DateTime]$launchTime,[string]$tag) {
+  $notBefore=$launchTime.AddSeconds(-1)
   $deadline=[DateTime]::UtcNow.AddSeconds(19)
   $quiet=0
   do {
@@ -140,56 +142,114 @@ try {
     'sv-SE'='sv SE'; 'th-TH'='th TH'; 'tr-TR'='tr TR'; 'vi-VN'='vi VN';
     'zh-CN'='zh CN Hans'; 'zh-TW'='zh TW Hant'
   }
-  $receipts=[Collections.Generic.List[object]]::new()
-  foreach ($tag in $localeMap.Keys) {
-    $launchLocale=$localeMap[$tag] -split ' '
-    $env:JAVA_TOOL_OPTIONS="-Duser.language=$($launchLocale[0]) -Duser.country=$($launchLocale[1])"
-    if ($launchLocale.Count -gt 2) { $env:JAVA_TOOL_OPTIONS+=" -Duser.script=$($launchLocale[2])" }
-    $env:APPDATA=(New-Item -ItemType Directory -Path (Join-Path $work "profile-$tag")).FullName
-    $launched=Start-Process -FilePath $launcher -PassThru
-    $limit=[DateTime]::UtcNow.AddSeconds(22)
-    $output=Join-Path $work "StillDock-Windows-$tag-Welcome.png"
-    $evidence=$null
+  $sets=@{
+    pilot=@('en-US','ar-SA','de-DE','ja-JP');
+    A=@('da-DK','es-ES','es-MX','fi-FI','fr-FR','he-IL','hi-IN','id-ID');
+    B=@('it-IT','ko-KR','nb-NO','nl-NL','pl-PL','pt-BR','pt-PT');
+    C=@('ru-RU','sv-SE','th-TH','tr-TR','vi-VN','zh-CN','zh-TW')
+  }
+  $tags=$sets[$Batch]
+  $localeAliases=@{'es-ES'='es';'es-MX'='es-MX';'pt-BR'='pt-BR';'pt-PT'='pt-PT';'zh-CN'='zh-Hans';'zh-TW'='zh-Hant'}
+  $anchors=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'anchors-sha256.json') -Raw | ConvertFrom-Json -AsHashtable
+  $probe=Join-Path $PSScriptRoot 'probe-localized-jab.py'
+  $bridge=Join-Path $env:JAVA_HOME 'bin/WindowsAccessBridge-64.dll'
+  if (-not (Test-Path -LiteralPath $bridge -PathType Leaf)) { throw 'Exact test JDK Java Access Bridge unavailable.' }
+  $jabSwitch=Join-Path $env:JAVA_HOME 'bin/jabswitch.exe'
+  if (Test-Path -LiteralPath $jabSwitch -PathType Leaf) { & $jabSwitch -enable | Out-Null }
+  function Find-ExactWindow {
+    $deadline=[DateTime]::UtcNow.AddSeconds(65)
     do {
-      Start-Sleep -Seconds 2
-      $shown=Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -ceq 'Still Dock' -and $_.MainWindowHandle -ne 0 -and $_.Path -ieq $launcher } | Select-Object -First 1
-      if (-not $shown) { continue }
-      $handle=$shown.MainWindowHandle
+      Start-Sleep -Milliseconds 600
+      $windows=@(Get-Process -Name StillDock -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -ceq 'Still Dock' -and $_.MainWindowHandle -ne 0 -and $_.Path -ieq $launcher })
+      if ($windows.Count -ne 1) { continue }
+      $shown=$windows[0];$handle=$shown.MainWindowHandle
       $null=[SdNativeCapture]::ShowWindowAsync($handle,3)
       $null=[SdNativeCapture]::SetForegroundWindow($handle)
       Start-Sleep -Milliseconds 900
-      $rect=[SdNativeCapture]::ClientScreen($handle)
-      if ($rect.W -lt 1366 -or $rect.H -lt 768 -or $rect.X -lt 0 -or $rect.Y -lt 0 -or
-          $rect.X+$rect.W -gt [SdNativeCapture]::GetSystemMetrics(0) -or $rect.Y+$rect.H -gt [SdNativeCapture]::GetSystemMetrics(1) -or
-          [SdNativeCapture]::GetForegroundWindow() -ne $handle -or -not [SdNativeCapture]::Covered($rect,$handle)) { continue }
-      $img=[Drawing.Bitmap]::new($rect.W,$rect.H,[Drawing.Imaging.PixelFormat]::Format24bppRgb)
-      $g=$null
-      try {
-        $g=[Drawing.Graphics]::FromImage($img)
-        $g.CopyFromScreen($rect.X,$rect.Y,0,0,[Drawing.Size]::new($rect.W,$rect.H),[Drawing.CopyPixelOperation]::SourceCopy)
-        $colors=[Collections.Generic.HashSet[int]]::new()
-        for ($y=20;$y -lt $rect.H-20;$y+=6) {
-          for ($x=20;$x -lt $rect.W-20;$x+=6) { $null=$colors.Add($img.GetPixel($x,$y).ToArgb()) }
-        }
-        if ($colors.Count -lt 18) { continue } # Reject a titled but unpainted/blank app surface.
-        $img.Save($output,[Drawing.Imaging.ImageFormat]::Png)
-        $evidence=[ordered]@{sourceSha256=$sha;sourceUrl=$url;locale=$tag;width=$rect.W;height=$rect.H;png=(Split-Path -Leaf $output);sha256=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant();capture='native actual Windows client pixels; not mocked/rescaled';network='app executables blocked';status='candidate only, requires visual and listing approval'}
-      } finally { if ($g) {$g.Dispose()};$img.Dispose() }
-      if ($evidence) { break }
-    } while ([DateTime]::UtcNow -lt $limit)
-    if (-not $evidence) { throw 'No fully visible, nonblank, native 1366x768 app window verified without a live account; no capture produced.' }
-    $receipts.Add($evidence)
-    Stop-ExactLocaleLauncher $launcher $launched $tag
-    Write-Output "Native Welcome captured: $tag"
+      $r=[SdNativeCapture]::ClientScreen($handle)
+      if ($r.W -ge 1366 -and $r.H -ge 768 -and $r.X -ge 0 -and $r.Y -ge 0 -and $r.X+$r.W -le $displayWidth -and $r.Y+$r.H -le $displayHeight -and [SdNativeCapture]::GetForegroundWindow() -eq $handle -and [SdNativeCapture]::Covered($r,$handle)) {
+        return @{handle=$handle; pid=$shown.Id; rect=$r}
+      }
+    } while ([DateTime]::UtcNow -lt $deadline)
+    throw 'No fully visible owned Windows app surface.'
+  }
+  function Get-NativeAnchor($win,[string]$key) {
+    $r=$win.rect
+    $data=@(& python $probe --bound-hwnd ($win.handle.ToInt64()) --bound-pid $win.pid --dll $bridge --title 'Still Dock' --settle-seconds 1.6 --rect ("sha:"+$words[$key]) 2>&1)
+    $ok=$LASTEXITCODE -eq 0
+    $match=@($data | ForEach-Object { [string]$_ } | Where-Object { $_.StartsWith('MATCHES=') })
+    if (!$ok -or $match.Count -ne 1) {
+      $safeReason=($data | ForEach-Object {[string]$_} | Where-Object { $_ -match 'does not recognise|no accessible context|no longer belongs' }) -join '; '
+      throw "Installed native AX lacks exact localized key $tag/$key. $safeReason"
+    }
+    $nodes=@($match[0].Substring(8) | ConvertFrom-Json)
+    $hit=@($nodes | Where-Object { $_.x -ge $r.X -and $_.y -ge $r.Y -and $_.x+$_.width -le $r.X+$r.W -and $_.y+$_.height -le $r.Y+$r.H } | Sort-Object -Property depth -Descending)
+    if (!$hit.Count) { throw "Localized $tag/$key is not fully within the visible app." }
+    return $hit[0]
+  }
+  function Click-ExactAnchor($win,[string]$key) {
+    $hit=Get-NativeAnchor $win $key
+    $point=[SdNativeCapture+Pt]::new()
+    $point.X=$hit.x+[int]($hit.width/2)
+    $point.Y=$hit.y+[int]($hit.height/2)
+    if ([SdNativeCapture]::GetForegroundWindow() -ne $win.handle -or [SdNativeCapture]::GetAncestor([SdNativeCapture]::WindowFromPoint($point),2) -ne $win.handle) { throw 'Do not click outside the exact foreground app.' }
+    $null=[SdNativeCapture]::SetCursorPos($point.X,$point.Y)
+    [SdNativeCapture]::mouse_event(2,0,0,0,[UIntPtr]::Zero)
+    [SdNativeCapture]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 550
+  }
+  $receipts=[Collections.Generic.List[object]]::new()
+  function Save-ExactScene($win,[string]$scene,[string]$key) {
+    $hit=Get-NativeAnchor $win $key
+    $r=$win.rect
+    if ([SdNativeCapture]::GetForegroundWindow() -ne $win.handle -or -not [SdNativeCapture]::Covered($r,$win.handle)) { throw "Native scene is not unobstructed: $tag/$scene." }
+    $file="StillDock-Windows-$tag-$scene.png";$output=Join-Path $work $file
+    $img=[Drawing.Bitmap]::new($r.W,$r.H,[Drawing.Imaging.PixelFormat]::Format24bppRgb);$g=$null
+    try {
+      $g=[Drawing.Graphics]::FromImage($img)
+      $g.CopyFromScreen($r.X,$r.Y,0,0,[Drawing.Size]::new($r.W,$r.H),[Drawing.CopyPixelOperation]::SourceCopy)
+      $colors=[Collections.Generic.HashSet[int]]::new()
+      for ($y=20;$y -lt $r.H-20;$y+=25) { for ($x=20;$x -lt $r.W-20;$x+=25) { $null=$colors.Add($img.GetPixel($x,$y).ToArgb()) } }
+      if ($colors.Count -lt 18) { throw "No painted app scene $tag/$scene." }
+      $img.Save($output,[Drawing.Imaging.ImageFormat]::Png)
+    } finally { if($g){$g.Dispose()};$img.Dispose() }
+    $receipts.Add([ordered]@{sourceSha256=$sha;locale=$tag;scene=$scene;width=$r.W;height=$r.H;png=$file;sha256=(Get-FileHash -LiteralPath $output).Hash.ToLowerInvariant();verifiedNativeAXAnchor=$key;anchorBounds=@($hit.x,$hit.y,$hit.width,$hit.height);demoData=($scene -eq 'SampleMac');status='native candidate pending visual inspection'})
+    Write-Output "Native proof captured: $tag/$scene."
+  }
+  foreach ($tag in $tags) {
+    $localeKey=if ($localeAliases.ContainsKey($tag)) {$localeAliases[$tag]} else {($tag -split '-')[0]}
+    $words=$anchors[$localeKey]
+    if (!$words) { throw "Unknown exact locale $tag." }
+    $settings=$localeMap[$tag] -split ' '
+    $options="-Duser.language=$($settings[0]) -Duser.country=$($settings[1]) -Djavax.accessibility.assistive_technologies=com.sun.java.accessibility.AccessBridge"
+    if ($settings.Count -gt 2) { $options+=" -Duser.script=$($settings[2])" }
+    $env:JAVA_TOOL_OPTIONS=$options
+    $env:APPDATA=(New-Item -ItemType Directory -Path (Join-Path $work "profile-$tag")).FullName
+    $launchTime=[DateTime]::UtcNow
+    $launched=Start-Process -FilePath $launcher -PassThru
+    $win=Find-ExactWindow
+    $null=Get-NativeAnchor $win 'welcome_title'
+    Click-ExactAnchor $win 'continue_pick_locks'
+    Save-ExactScene $win 'DockLocks' 'locks_title'
+    Click-ExactAnchor $win 'continue_key_guards'
+    Save-ExactScene $win 'KeyGuards' 'keys_title'
+    Click-ExactAnchor $win 'continue_keeping_still'
+    Save-ExactScene $win 'Alerts' 'alerts_title'
+    Click-ExactAnchor $win 'devices_maybe_later'
+    Save-ExactScene $win 'AddDevices' 'devices_title'
+    Stop-ExactLocaleLauncher $launcher $launchTime $tag
+    $env:JAVA_TOOL_OPTIONS=$options+' -Dstilldock.demo=true'
+    $launchTime=[DateTime]::UtcNow
+    $launched=Start-Process -FilePath $launcher -PassThru
+    $win=Find-ExactWindow
+    Save-ExactScene $win 'SampleMac' 'section_dock_locks'
+    Stop-ExactLocaleLauncher $launcher $launchTime $tag
     $launched=$null
     Remove-Item -LiteralPath $env:APPDATA -Recurse -Force
+    $localeReceipts=@($receipts | Where-Object { $_.locale -ceq $tag })
+    if (@($localeReceipts.sha256 | Sort-Object -Unique).Count -ne 5) { throw "Duplicate or incomplete scenes in $tag." }
   }
-  if ($receipts.Count -ne $localeMap.Count) { throw 'Incomplete native locale captures.' }
-  foreach ($group in ($receipts | Group-Object -Property sha256 | Where-Object Count -gt 1)) {
-    # The exact source uses the same Welcome labels in both Spanish variants.
-    $tags=($group.Group.locale | Sort-Object) -join ','
-    if ($tags -cne 'es-ES,es-MX') { throw "Unexpected equal native locale images: $tags." }
-  }
+  if ($receipts.Count -ne $tags.Count*5) { throw 'Wrong exact scene count.' }
   $receipts | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $work 'capture-receipt.json') -Encoding utf8
   Remove-Item -LiteralPath $installer -Force
 } finally {
