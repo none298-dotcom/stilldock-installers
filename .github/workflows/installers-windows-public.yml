@@ -55,6 +55,7 @@ jobs:
             $s=Get-AuthenticodeSignature $_.FullName
             [pscustomobject]@{path=$_.FullName.Substring($dir.Length); signature=[string]$s.Status; signer=$s.SignerCertificate.Subject; sha256=(Get-FileHash $_.FullName).Hash}
           } | ConvertTo-Json -Depth 3 | Set-Content proof/portable-executable-signatures.json
+          & ./scripts/store-container-audit/verify-installed-container-signatures.ps1 -Install $dir -Proof "$PWD/proof"
           @($launcher,"$dir/runtime/bin/java.exe","$dir/runtime/bin/javaw.exe") + @(Get-ChildItem $dir -Recurse -Filter StillDockCheckout.exe | ForEach-Object FullName) | ForEach-Object {
             if (Test-Path $_) { New-NetFirewallRule -DisplayName "StillDockOfflineApp-$([Guid]::NewGuid())" -Direction Outbound -Action Block -Program $_ | Out-Null }
           }
