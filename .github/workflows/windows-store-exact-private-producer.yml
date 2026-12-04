@@ -30,6 +30,8 @@ jobs:
         run: |
           $root=Join-Path $env:RUNNER_TEMP 'sd-ms-screenshot-capture'
           & scripts/stage-h-windows-capture/Capture-ExactWindowsWelcome.ps1 -OutputDirectory $root -Batch $env:CAPTURE_BATCH
+          # The capture script throws on failed evidence; ignore stale optional native helper exit codes.
+          exit 0
       - name: Encrypt the localized native captures and print digest receipt
         id: encrypt
         if: always()
