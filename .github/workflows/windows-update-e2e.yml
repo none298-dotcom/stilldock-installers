@@ -1,0 +1,79 @@
+name: windows-update-e2e
+# The Windows self-updater against the LIVE feed: build and install a 1.0.0 copy (unsigned, which is fine: only the
+# downloaded update is checked for our signer), let it read the real windows.json, click Install Now, and expect the
+# signed release to install over it and reopen. Reads the live feed; publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git src >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] || { echo "source fetch failed"; exit 1; }
+          git -C src log --oneline -1
+          sed -i 's/^val appVersion = ".*"/val appVersion = "1.0.0"/' src/Desktop/build.gradle.kts
+          grep -n '^val appVersion' src/Desktop/build.gradle.kts
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with: { distribution: temurin, java-version: '17' }
+      - name: Build the 1.0.0 installer
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:WIX\bin;$env:PATH"
+          cd src/Desktop; ./gradlew --no-daemon packageExe -x test
+      - name: Install 1.0.0, open it, click Install Now, expect the live release to replace it
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force proof | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @'
+          using System; using System.Runtime.InteropServices;
+          public static class W {
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+            [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+            [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+          }
+          '@
+          function Shot($f) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save($f) }
+          function Ver { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Still Dock*' -or $_.DisplayName -like 'StillDock*' } | Select-Object -First 1).DisplayVersion }
+          $exe = Get-ChildItem src/Desktop/build/compose/binaries/main/exe/*.exe | Select-Object -First 1
+          $p = Start-Process $exe.FullName -ArgumentList '/quiet' -Wait -PassThru
+          $app = Join-Path $env:LOCALAPPDATA 'StillDock\StillDock.exe'
+          $before = Ver
+          "installer exit $($p.ExitCode); installed version before: $before" | Tee-Object proof/result.txt
+          $feed = Invoke-RestMethod https://github.com/none298-dotcom/stilldock-installers/releases/download/latest/windows.json
+          $want = $feed.version; "live feed offers: $want" | Tee-Object -Append proof/result.txt
+          Start-Process $app
+          $h = [IntPtr]::Zero
+          foreach ($i in 1..90) { $pr = Get-Process StillDock -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1; if ($pr) { $h = $pr.MainWindowHandle; break }; Start-Sleep 1 }
+          if ($h -eq [IntPtr]::Zero) { "::error::the app never opened"; exit 1 }
+          [W]::SetWindowPos($h, [IntPtr]::Zero, 0, 0, 1366, 768, 0x40) | Out-Null
+          Start-Sleep 90   # the quiet launch check downloads and verifies the signed installer before offering it
+          Shot proof/1-offer.png
+          [W]::SetForegroundWindow($h) | Out-Null; Start-Sleep 1
+          [W]::SetCursorPos(683, 449) | Out-Null; [W]::mouse_event(2,0,0,0,[UIntPtr]::Zero); [W]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
+          Start-Sleep 5; Shot proof/2-installing.png
+          $after = $before
+          foreach ($i in 1..180) { $after = Ver; if ($after -eq $want) { break }; Start-Sleep 1 }
+          Start-Sleep 30; Shot proof/3-reopened.png
+          $running = Get-Process StillDock -ErrorAction SilentlyContinue
+          $sig = (Get-AuthenticodeSignature $app).SignerCertificate.Subject
+          "installed version after: $after; running: $([bool]$running); exe signer: $sig" | Tee-Object -Append proof/result.txt
+          Get-ChildItem $env:TEMP -Filter 'stilldock-update*' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } | Tee-Object proof/update.log
+          if ($after -ne $want) { "::error::installed version is $after, expected $want"; exit 1 }
+          if (-not $running) { "::error::the app did not reopen"; exit 1 }
+          "UPDATE OK: $before -> $after from the live feed, installed over itself and reopened" | Tee-Object -Append proof/result.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: windows-update-proof, path: proof, retention-days: 7 }
