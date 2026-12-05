@@ -46,7 +46,15 @@ jobs:
           }
           '@
           function Shot($f) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height; [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size); $bmp.Save($f) }
-          function Ver { (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like 'Still Dock*' -or $_.DisplayName -like 'StillDock*' } | Select-Object -First 1).DisplayVersion }
+          function Ver {
+            Add-Type -AssemblyName System.IO.Compression.FileSystem
+            foreach ($j in Get-ChildItem (Join-Path $env:LOCALAPPDATA 'StillDock\app') -Filter *.jar -ErrorAction SilentlyContinue) {
+              $z = [System.IO.Compression.ZipFile]::OpenRead($j.FullName)
+              $e = $z.Entries | Where-Object { $_.FullName -eq 'stilldock-version.properties' } | Select-Object -First 1
+              if ($e) { $r = New-Object System.IO.StreamReader($e.Open()); $t = $r.ReadToEnd(); $r.Close(); $z.Dispose(); return (($t -split "`n" | Where-Object { $_ -match '^version=' }) -replace '^version=','').Trim() }
+              $z.Dispose()
+            }
+          }
           $exe = Get-ChildItem src/Desktop/build/compose/binaries/main/exe/*.exe | Select-Object -First 1
           $p = Start-Process $exe.FullName -ArgumentList '/quiet' -Wait -PassThru
           $app = Join-Path $env:LOCALAPPDATA 'StillDock\StillDock.exe'
@@ -68,8 +76,8 @@ jobs:
           foreach ($i in 1..180) { $after = Ver; if ($after -eq $want) { break }; Start-Sleep 1 }
           Start-Sleep 30; Shot proof/3-reopened.png
           $running = Get-Process StillDock -ErrorAction SilentlyContinue
-          $sig = (Get-AuthenticodeSignature $app).SignerCertificate.Subject
-          "installed version after: $after; running: $([bool]$running); exe signer: $sig" | Tee-Object -Append proof/result.txt
+          Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*, HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\* -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match 'Still' } | Select-Object DisplayName, DisplayVersion | Format-Table | Out-String | Tee-Object -Append proof/result.txt
+          "installed version after: $after; running: $([bool]$running)" | Tee-Object -Append proof/result.txt
           Get-ChildItem $env:TEMP -Filter 'stilldock-update*' -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName } | Tee-Object proof/update.log
           if ($after -ne $want) { "::error::installed version is $after, expected $want"; exit 1 }
           if (-not $running) { "::error::the app did not reopen"; exit 1 }
