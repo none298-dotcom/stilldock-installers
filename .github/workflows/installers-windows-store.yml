@@ -47,7 +47,7 @@ jobs:
           New-Item -ItemType Directory -Force ../../tosign | Out-Null
           $i = 0; $map = @{}
           Get-ChildItem $img -Recurse -Include *.exe,*.dll | Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' } | ForEach-Object {
-            $n = "{0:d3}__{1}" -f $i, $_.Name; $i++; $map[$n] = $_.FullName; Copy-Item $_.FullName "../../tosign/$n" }
+            $n = "{0:d3}__{1}" -f $i, $_.Name; $i++; $map[$n] = $_.FullName; Copy-Item $_.FullName "../../tosign/$n"; Set-ItemProperty "../../tosign/$n" IsReadOnly $false }
           $map | ConvertTo-Json | Set-Content ../../map.json
           "unsigned program files: $i"
       - name: Azure login (federated OIDC)
