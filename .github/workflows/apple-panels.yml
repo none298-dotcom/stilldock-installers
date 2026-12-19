@@ -26,7 +26,7 @@ jobs:
           sudo mkdir -p "/Users/admin/Still Dock" "/Users/admin/Documents/Little Bird Trading LLC/App Store Image Template"; sudo chown -R "$USER" /Users/admin
           mv "$RUNNER_TEMP/src" "/Users/admin/Still Dock/release"
           cp -R "/Users/admin/Still Dock/release/ci-templates" "/Users/admin/Documents/Little Bird Trading LLC/App Store Image Template/Current Templates and Claude Prompts"
-          python3 -m venv ~/v && ~/v/bin/pip install -q pillow numpy opencv-python-headless playwright && ~/v/bin/python -m playwright install chromium >/dev/null
+          python3 -m venv ~/v && ~/v/bin/pip install -q pillow numpy opencv-python-headless fonttools brotli playwright && ~/v/bin/python -m playwright install chromium >/dev/null
       - name: Put the Apple panels together
         env:
           PASS: ${{ secrets.SD_IMAGE_PASS }}
