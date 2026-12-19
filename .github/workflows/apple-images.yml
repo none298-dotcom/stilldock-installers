@@ -1,0 +1,53 @@
+name: apple-images
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: ci-apple }
+      langs: { description: JSON list of languages, default: '["de"]' }
+      runner: { description: runner image, default: xcode-27 }
+jobs:
+  shot:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.langs) }}
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Build the simulator app
+        run: |
+          cd "$RUNNER_TEMP/src"
+          brew install xcodegen >/dev/null 2>&1 || true
+          xcodegen generate --spec Companion/project.yml --project Companion >/dev/null
+          xcodebuild build -project Companion/StillDock-Companion.xcodeproj -scheme StillDock -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS='$(inherited) -Xfrontend -solver-expression-time-threshold=600 -Xfrontend -solver-scope-threshold=2000000000 -Xfrontend -solver-memory-threshold=4000000000' > "$RUNNER_TEMP/x.log" 2>&1 || { echo "app compile failed"; exit 1; }
+      - name: Capture (demo data only)
+        env:
+          L: ${{ matrix.lang }}
+        run: |
+          mkdir shots
+          U=$(xcrun simctl create shot com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
+          xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null
+          xcrun simctl spawn $U defaults write -g AppleLanguages -array "$L"
+          xcrun simctl install $U "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Still Dock.app"
+          xcrun simctl spawn $U defaults write com.stilldock.mac StillDock.showClips -bool NO
+          xcrun simctl status_bar $U override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4; sleep 30
+          shot(){ n=$1; shift; xcrun simctl terminate $U com.stilldock.mac >/dev/null 2>&1 || true; xcrun simctl launch $U com.stilldock.mac "$@" -AppleLanguages "($L)" >/dev/null; sleep 25; xcrun simctl io $U screenshot shots/$n.png >/dev/null 2>&1; }
+          shot week -demo store -weekStatsDemo
+          shot widgets-gallery -demoWidgets -demoWidgetData
+      - name: Encrypt (only encrypted files leave the machine)
+        env:
+          PASS: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          mkdir enc
+          for f in shots/*.png; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "enc/$(basename "$f").gpg" "$f" <<<"$PASS"; done
+          rm -rf shots; ls enc | wc -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "apple-${{ matrix.lang }}", path: enc, if-no-files-found: error, retention-days: 3 }
