@@ -59,7 +59,7 @@ jobs:
           adb shell am broadcast -a com.android.systemui.demo -e command network -e wifi show -e level 4 -e fully true -e mobile hide -e satellite hide >/dev/null
           adb shell am broadcast -a com.android.systemui.demo -e command battery -e level 100 -e plugged false >/dev/null
           adb shell settings put system accelerometer_rotation 0; adb shell settings put system user_rotation 0
-          for D in 280 320; do
+          for D in 320; do
             adb shell am force-stop com.stilldock.mac; adb shell wm size 1600x2560; adb shell wm density $D; sleep 20
             adb shell am start -n com.stilldock.mac/.MainActivity --ez demo true >/dev/null; sleep 30
             for i in 0 1 2 3; do adb exec-out screencap -p > shots/t$D-$i.png; adb shell input swipe 800 1900 800 900 1500; sleep 5; done
