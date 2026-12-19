@@ -50,6 +50,13 @@ jobs:
           script: |
             bash ${{ github.workspace }}/emu.sh 2>&1 | tee ${{ github.workspace }}/emu.log
             grep -q "CRASH REPORT. PASS" ${{ github.workspace }}/emu.log
+      - name: Encrypt android-emulator
+        if: always()
+        shell: bash
+        env:
+          P: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          tar czf - $(ls -d shots 2>/dev/null) | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$P" -o android-emulator.tar.gz.gpg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: "android-emulator-${{ github.run_id }}", path: shots }
+        with: { name: "android-emulator-${{ github.run_id }}", path: android-emulator.tar.gz.gpg, retention-days: 7 }

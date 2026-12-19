@@ -85,6 +85,13 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with: { name: StillDock-Setup.exe, path: dist/StillDock-Setup.exe, if-no-files-found: error, retention-days: 7 }
+      - name: Encrypt windows-proof
+        if: always()
+        shell: bash
+        env:
+          P: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          tar czf - $(ls -d proof dist/*.sha256 dist/signature.txt 2>/dev/null) | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$P" -o windows-proof.tar.gz.gpg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with: { name: windows-proof, path: "proof\ndist/*.sha256\ndist/signature.txt", retention-days: 7 }
+        with: { name: "windows-proof", path: windows-proof.tar.gz.gpg, retention-days: 7 }

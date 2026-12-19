@@ -24,10 +24,13 @@ jobs:
         run: |
           cp "$RUNNER_TEMP/src/tools/flowpages/run.mjs" "$RUNNER_TEMP/src/tools/flowpages/expected.json" pw/
           cd pw && SITE="$RUNNER_TEMP/src/site" OUT="$GITHUB_WORKSPACE/out" node run.mjs | tee ../out-console.txt
+      - name: Encrypt flowpages
+        if: always()
+        shell: bash
+        env:
+          P: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          tar czf - $(ls -d out out-console.txt 2>/dev/null) | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$P" -o flowpages.tar.gz.gpg
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
-        with:
-          name: flowpages-${{ github.run_id }}
-          path: |
-            out
-            out-console.txt
+        with: { name: "flowpages-${{ github.run_id }}", path: flowpages.tar.gz.gpg, retention-days: 7 }

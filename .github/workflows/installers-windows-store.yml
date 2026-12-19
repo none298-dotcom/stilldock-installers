@@ -110,6 +110,13 @@ jobs:
           (Get-FileHash dist/StillDock-Setup.exe -Algorithm SHA256).Hash.ToLower()
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with: { name: StillDock-Store-Setup, path: dist/StillDock-Setup.exe, if-no-files-found: error }
+      - name: Encrypt store-proof
+        if: always()
+        shell: bash
+        env:
+          P: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          tar czf - $(ls -d proof 2>/dev/null) | gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase "$P" -o store-proof.tar.gz.gpg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
-        with: { name: store-proof, path: proof }
+        with: { name: "store-proof", path: store-proof.tar.gz.gpg, retention-days: 7 }
