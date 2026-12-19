@@ -1,0 +1,35 @@
+name: release-tests
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: ci-tests }
+      runner: { description: runner image, default: xcode-27 }
+jobs:
+  test:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        name: [weeksummarytest, stoppeddecision, pointerpolltest, glowprintertest, freetest, journeytest, packagetest, site]
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Run the test (output kept encrypted)
+        env:
+          PASS: ${{ secrets.SD_IMAGE_PASS }}
+          NAME: ${{ matrix.name }}
+        run: |
+          cd "$RUNNER_TEMP/src"; L="$RUNNER_TEMP/test.log"
+          if [ "$NAME" = site ]; then (cd site && npm ci >/dev/null 2>&1; npm test) > "$L" 2>&1; rc=$?; else bash "tools/$NAME.sh" > "$L" 2>&1; rc=$?; fi
+          mkdir "$GITHUB_WORKSPACE/enc"; gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$GITHUB_WORKSPACE/enc/$NAME.log.gpg" "$L" <<<"$PASS"
+          echo "$NAME exit $rc"; exit $rc
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with: { name: "test-${{ matrix.name }}", path: enc, retention-days: 7 }
