@@ -36,6 +36,7 @@ jobs:
           U=$(xcrun simctl create shot com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max)
           xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null
           xcrun simctl spawn $U defaults write -g AppleLanguages -array "$L"
+          xcrun simctl spawn $U defaults write -g AppleLocale "${L//-/_}"; xcrun simctl shutdown $U; xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null
           xcrun simctl install $U "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Still Dock.app"
           xcrun simctl spawn $U defaults write com.stilldock.mac StillDock.showClips -bool NO
           xcrun simctl status_bar $U override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4; sleep 90; xcrun simctl launch $U com.stilldock.mac -demo store >/dev/null; sleep 60
@@ -46,9 +47,11 @@ jobs:
           dev(){ xcrun simctl list devicetypes | grep -m1 -E "$1" | sed -E 's/.*\((com[^)]*)\).*/\1/'; }
           I=$(xcrun simctl create pad "$(dev '^iPad Pro 13-inch')"); xcrun simctl boot $I; xcrun simctl bootstatus $I >/dev/null
           xcrun simctl spawn $I defaults write -g AppleLanguages -array "$L"
+          xcrun simctl spawn $I defaults write -g AppleLocale "${L//-/_}"; xcrun simctl shutdown $I; xcrun simctl boot $I; xcrun simctl bootstatus $I >/dev/null
           xcrun simctl install $I "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/Still Dock.app"
           xcrun simctl spawn $I defaults write com.stilldock.mac StillDock.showClips -bool NO
           xcrun simctl status_bar $I override --time "9:41" --batteryState charged --batteryLevel 100 --wifiBars 3; sleep 60
+          xcrun simctl launch $I com.stilldock.mac -demo store >/dev/null; sleep 60
           U=$I; shot ipad-home -demo store -demoUsage
           shot ipad-end -demo store -demoUsage -demoHomeScroll end
           shot ipad-week -demo store -demoUsage -weekStatsDemo
@@ -56,8 +59,9 @@ jobs:
           xcrun simctl shutdown $I
           W=$(xcrun simctl create watch "$(dev '^Apple Watch Series .*46mm')"); xcrun simctl boot $W; xcrun simctl bootstatus $W >/dev/null
           xcrun simctl spawn $W defaults write -g AppleLanguages -array "$L"
+          xcrun simctl spawn $W defaults write -g AppleLocale "${L//-/_}"; xcrun simctl shutdown $W; xcrun simctl boot $W; xcrun simctl bootstatus $W >/dev/null
           xcrun simctl install $W "$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-watchsimulator/*.app | head -1)"; sleep 30
-          wshot(){ n=$1; shift; xcrun simctl terminate $W com.stilldock.mac.watchkitapp >/dev/null 2>&1 || true; xcrun simctl launch $W com.stilldock.mac.watchkitapp "$@" -AppleLanguages "($L)" >/dev/null; sleep 45; xcrun simctl io $W screenshot shots/$n.png >/dev/null 2>&1; }
+          wshot(){ n=$1; shift; xcrun simctl terminate $W com.stilldock.mac.watchkitapp >/dev/null 2>&1 || true; xcrun simctl launch $W com.stilldock.mac.watchkitapp "$@" -StillDock.firstScreenHintDone YES -AppleLanguages "($L)" >/dev/null; sleep 45; xcrun simctl io $W screenshot shots/$n.png >/dev/null 2>&1; }
           wshot watch-p1 -demo store
           wshot watch-p2 -demo store -demoDevice -demoScrollGuards
           wshot watch-p7 -demo store-list
