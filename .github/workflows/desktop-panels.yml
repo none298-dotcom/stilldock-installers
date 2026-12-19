@@ -1,0 +1,55 @@
+name: desktop-panels
+on:
+  workflow_dispatch:
+    inputs:
+      captures: { description: run id of desktop-render, required: true }
+      langs: { description: JSON list of locales, default: '["de-DE"]' }
+permissions: { actions: read, contents: read }
+jobs:
+  panels:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.langs) }}
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ci-compose
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Put files where the scripts expect them
+        run: |
+          sudo mkdir -p "/Users/admin/Still Dock" "/Users/admin/Documents/Little Bird Trading LLC/App Store Image Template"; sudo chown -R "$USER" /Users/admin
+          mv "$RUNNER_TEMP/src" "/Users/admin/Still Dock/release"
+          cp -R "/Users/admin/Still Dock/release/ci-templates" "/Users/admin/Documents/Little Bird Trading LLC/App Store Image Template/Current Templates and Claude Prompts"
+          python3 -m venv ~/v && ~/v/bin/pip install -q pillow numpy
+      - name: Get this language's screens
+        env:
+          GH_TOKEN: ${{ github.token }}
+          P: ${{ secrets.SD_IMAGE_PASS }}
+          L: ${{ matrix.lang }}
+          RUN: ${{ inputs.captures }}
+        run: |
+          case "$L" in es-MX|pt-BR|pt-PT) l=$L;; zh-Hans-CN) l=zh-Hans;; zh-Hant-TW) l=zh-Hant;; *) l=${L%%-*};; esac
+          echo "l=$l" >> "$GITHUB_ENV"
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n "desktop-$L" -D "$RUNNER_TEMP/enc"
+          W="/Users/admin/Still Dock/release/store-assets/project-q/redo-11/captures-lang/$l/win"; mkdir -p "$W"
+          for f in "$RUNNER_TEMP"/enc/*.gpg; do gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 -o "$W/$(basename "${f%.gpg}")" -d "$f" <<<"$P" >/dev/null 2>&1; done
+          for n in locks locks-flat usage; do cp "$W/windows-$n.png" "$W/$n.png"; done
+      - name: Put the panels together
+        env:
+          PASS: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          cd "/Users/admin/Still Dock/release/store-assets/project-q/redo-11"
+          mkdir "$GITHUB_WORKSPACE/enc"
+          for D in windows linux; do
+            ~/v/bin/python lang_win.py "$l" $D > "$RUNNER_TEMP/$D.log" 2>&1 || { echo "$D failed"; grep -E "Error|missing|dividers|assert" "$RUNNER_TEMP/$D.log" | tail -5; exit 1; }
+            for i in 1 2 3 4 5 6 7 8; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$GITHUB_WORKSPACE/enc/$D-0$i.png.gpg" "captures-lang/$l/win/out/$D/Panel 0$i.png" <<<"$PASS"; done
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "panels-desktop-${{ matrix.lang }}", path: enc, if-no-files-found: error, retention-days: 7 }
