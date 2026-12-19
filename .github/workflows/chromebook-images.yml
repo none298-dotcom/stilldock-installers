@@ -70,6 +70,13 @@ jobs:
             XY=$(python3 tap.py u.xml "$L" "$SRC"); adb shell input tap $XY; sleep 5; adb shell wm size 2560x1600; sleep 10
             adb exec-out screencap -p > shots/c$D-usage.png
           done
+          # Panel inputs at the size the English panels were made from: 1600x1000, plus one tall shot
+          adb shell am force-stop com.stilldock.mac; adb shell wm density 280; adb shell wm size 1600x5600; sleep 15
+          adb shell am start -n com.stilldock.mac/.MainActivity --ez demo true >/dev/null; sleep 30
+          adb exec-out screencap -p > shots/p280-tall.png
+          adb shell uiautomator dump /sdcard/u.xml >/dev/null; adb pull /sdcard/u.xml u.xml >/dev/null; cp u.xml shots/p280-tall.xml
+          XY=$(python3 tap.py u.xml "$L" "$SRC"); adb shell input tap $XY; sleep 5; adb shell wm size 1600x1000; sleep 10
+          adb exec-out screencap -p > shots/p280-usage.png
           adb shell wm size reset
           E
       - uses: reactivecircus/android-emulator-runner@69c8581131285561115a2e413eb0037446bdc2d6
@@ -85,7 +92,7 @@ jobs:
           PASS: ${{ secrets.SD_IMAGE_PASS }}
         run: |
           mkdir enc
-          for f in shots/*.png; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "enc/$(basename "$f").gpg" "$f" <<<"$PASS"; done
+          for f in shots/*.png shots/*.xml; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "enc/$(basename "$f").gpg" "$f" <<<"$PASS"; done
           rm -rf shots; ls enc | wc -l
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with: { name: "chromebook-${{ matrix.lang }}", path: enc, if-no-files-found: error, retention-days: 3 }
