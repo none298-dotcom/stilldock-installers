@@ -1,0 +1,25 @@
+name: android-release-compile
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with: { distribution: temurin, java-version: '17' }
+      - name: Compile the release packages (unsigned, nothing uploaded)
+        run: |
+          cd "$RUNNER_TEMP/src/Android"; echo "sdk.dir=$ANDROID_HOME" > local.properties; chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease :wear:assembleRelease > "$RUNNER_TEMP/g.log" 2>&1; rc=$?
+          grep -E "^e: |What went wrong|^> |BUILD" "$RUNNER_TEMP/g.log" | sed -E "s#$RUNNER_TEMP/src/##g; s#file://##g" | head -30; exit $rc
