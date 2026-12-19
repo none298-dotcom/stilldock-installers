@@ -25,6 +25,8 @@ jobs:
           rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
       - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
         with: { distribution: temurin, java-version: '17' }
+      - name: Fonts for Hindi, Thai, Japanese, Korean and Chinese
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk >/dev/null && fc-cache -f
       - name: Render the screens (headless, demo data only)
         env:
           L: ${{ matrix.lang }}
@@ -35,7 +37,8 @@ jobs:
           loc=sys.argv[1]; l=loc.split('-')[0]
           m={'es-MX':'es-MX','pt-BR':'pt-BR','pt-PT':'pt-PT','zh-Hans-CN':'zh-Hans','zh-Hant-TW':'zh-Hant','nb-NO':'nb','he-IL':'he','id-ID':'id'}
           import os
-          code=m.get(loc,l); d=json.load(open(f'Resources/translations/{code}.json'))
+          code=m.get(loc,l); d=json.load(open('Resources/translations/es.json')) if code=='es-MX' else {}
+          d.update(json.load(open(f'Resources/translations/{code}.json')))
           t=lambda k:d.get(k) or k
           img=base64.b64encode(open('store-assets/project-q/redo-11/captures/usagebar.png','rb').read()).decode()
           rows=[{"kind":"switch","label":t("Show in menu bar"),"key":"macUsage","on":True},{"kind":"picture","label":t("Full"),"image":img},{"kind":"switch","label":t("Send readings to my phones"),"key":"p:send","on":True,"sub":t("Only the readings you chose are sent.")}]
