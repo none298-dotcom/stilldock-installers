@@ -2,12 +2,17 @@ name: desktop-render
 on:
   workflow_dispatch:
     inputs:
-      ref: { description: source branch, default: foundations }
-      shot: { description: part of a render name, default: "1" }
+      ref: { description: source branch, default: ci-desktop }
+      shot: { description: part of a render name, default: store }
+      langs: { description: JSON list of locales, default: '["de-DE"]' }
 jobs:
   render:
     runs-on: ubuntu-22.04
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.langs) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - name: Fetch private source (read-only deploy key)
@@ -21,9 +26,30 @@ jobs:
       - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
         with: { distribution: temurin, java-version: '17' }
       - name: Render the screens (headless, demo data only)
+        env:
+          L: ${{ matrix.lang }}
         run: |
-          cd "$RUNNER_TEMP/src/Desktop"
-          chmod +x gradlew
-          ./gradlew --no-daemon renderAll -Pshot="${{ inputs.shot }}" -Pout="$GITHUB_WORKSPACE/renders" 2>&1 | grep -E "^e: |BUILD" | head -40; test -d "$GITHUB_WORKSPACE/renders" && ls "$GITHUB_WORKSPACE/renders" | wc -l
+          cd "$RUNNER_TEMP/src"
+          python3 - "$L" <<'P'
+          import json,sys,base64
+          loc=sys.argv[1]; l=loc.split('-')[0]
+          m={'es-MX':'es-MX','pt-BR':'pt-BR','pt-PT':'pt-PT','zh-Hans-CN':'zh-Hans','zh-Hant-TW':'zh-Hant','nb-NO':'nb','he-IL':'he','id-ID':'id'}
+          import os
+          code=m.get(loc,l); d=json.load(open(f'Resources/translations/{code}.json'))
+          t=lambda k:d.get(k) or k
+          img=base64.b64encode(open('store-assets/project-q/redo-11/captures/usagebar.png','rb').read()).decode()
+          rows=[{"kind":"switch","label":t("Show in menu bar"),"key":"macUsage","on":True},{"kind":"picture","label":t("Full"),"image":img},{"kind":"switch","label":t("Send readings to my phones"),"key":"p:send","on":True,"sub":t("Only the readings you chose are sent.")}]
+          json.dump({"pages":[{"id":"main","title":t("Mac Usage"),"sections":[{"head":t("Mac Usage"),"rows":rows}]}]},open('/tmp/panel.json','w'))
+          P
+          cd Desktop; chmod +x gradlew
+          ./gradlew --no-daemon renderAll -Pshot="${{ inputs.shot }}" -Plocale="$L" -Ppanel=/tmp/panel.json -Pout="$GITHUB_WORKSPACE/renders" > "$RUNNER_TEMP/g.log" 2>&1 || { echo "render failed"; grep -E "^e: " "$RUNNER_TEMP/g.log" | sed -E 's#file://[^ ]*/##' | head -10; exit 1; }
+          mkdir "$GITHUB_WORKSPACE/shots"; find "$GITHUB_WORKSPACE/renders" -name "*.png" -exec cp {} "$GITHUB_WORKSPACE/shots/" \;
+      - name: Encrypt (only encrypted files leave the machine)
+        env:
+          PASS: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          mkdir enc
+          for f in shots/*.png; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "enc/$(basename "$f").gpg" "$f" <<<"$PASS"; done
+          rm -rf shots; ls enc | wc -l
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
-        with: { name: "desktop-render-${{ github.run_id }}", path: renders }
+        with: { name: "desktop-${{ matrix.lang }}", path: enc, if-no-files-found: error, retention-days: 3 }

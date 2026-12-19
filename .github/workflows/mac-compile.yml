@@ -1,0 +1,31 @@
+name: mac-compile
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: foundations }
+      runner: { description: runner image, default: xcode-27 }
+jobs:
+  compile:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [direct, store]
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - name: Type-check the Mac app
+        env:
+          KIND: ${{ matrix.kind }}
+        run: |
+          cd "$RUNNER_TEMP/src"
+          F="-F Vendor -framework Sparkle"; [ "$KIND" = store ] && F="-DMAS_BUILD"
+          swiftc -typecheck -wmo -module-name main -target arm64-apple-macos13.0 $F Sources/*.swift > "$RUNNER_TEMP/s.log" 2>&1; rc=$?
+          grep -E "error:" "$RUNNER_TEMP/s.log" | sed -E 's/^[^ ]*\/Sources\///' | head -20; echo "swiftc exit $rc"; exit $rc
