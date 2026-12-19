@@ -1,0 +1,65 @@
+name: wear-images
+on:
+  workflow_dispatch:
+    inputs:
+      ref: { description: source branch, default: ci-images }
+      langs: { description: JSON list of locales, default: '["de-DE"]' }
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        lang: ${{ fromJSON(inputs.langs) }}
+    steps:
+      - name: Fetch private source (read-only deploy key)
+        env:
+          KEY: ${{ secrets.SOURCE_DEPLOY_KEY }}
+          REF: ${{ inputs.ref }}
+        run: |
+          umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
+      - uses: actions/setup-java@c1e323688fd81a25caa38c78aa6df2d33d3e20d9
+        with: { distribution: temurin, java-version: '17' }
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules >/dev/null
+          sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+      - name: Build the debug watch app
+        run: |
+          cd "$RUNNER_TEMP/src/Android"; echo "sdk.dir=$ANDROID_HOME" > local.properties; chmod +x gradlew
+          ./gradlew --no-daemon :wear:assembleDebug > "$RUNNER_TEMP/g.log" 2>&1 || { echo "app compile failed"; exit 1; }
+          cp wear/build/outputs/apk/debug/wear-debug.apk "$GITHUB_WORKSPACE/app.apk"
+          cat > "$GITHUB_WORKSPACE/shot.sh" <<'E'
+          set -e
+          L="$1"; mkdir -p shots
+          adb root >/dev/null; adb wait-for-device
+          adb shell "setprop persist.sys.locale $L; stop; start" >/dev/null; sleep 90
+          adb install -r app.apk >/dev/null
+          adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
+          for D in 320 160; do
+            adb shell am force-stop com.stilldock.mac; adb shell wm density $D; sleep 10
+            adb shell input keyevent KEYCODE_WAKEUP
+            adb shell am start -n com.stilldock.mac/com.stilldock.wear.MainActivity --ez demo true >/dev/null; sleep 40
+            for i in 0 1 2 3 4 5 6 7 8; do adb exec-out screencap -p > shots/d$D-$i.png; adb shell input swipe 240 400 240 120 700; sleep 4; done
+          done
+          E
+      - uses: reactivecircus/android-emulator-runner@69c8581131285561115a2e413eb0037446bdc2d6
+        with:
+          api-level: 34
+          target: android-wear
+          arch: x86_64
+          profile: wearos_large_round
+          disable-animations: true
+          script: bash shot.sh ${{ matrix.lang }} >/dev/null 2>&1
+      - name: Encrypt (only encrypted files leave the machine)
+        env:
+          PASS: ${{ secrets.SD_IMAGE_PASS }}
+        run: |
+          mkdir enc
+          for f in shots/*.png; do gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "enc/$(basename "$f").gpg" "$f" <<<"$PASS"; done
+          rm -rf shots; ls enc | wc -l
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with: { name: "wear-${{ matrix.lang }}", path: enc, if-no-files-found: error, retention-days: 3 }
