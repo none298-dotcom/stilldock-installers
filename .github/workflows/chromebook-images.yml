@@ -39,7 +39,8 @@ jobs:
           l=loc.split('-')
           if l[0]=='zh': q='b+zh+'+l[1]
           else: q=m.get(loc) or m.get(l[0]) or l[0]
-          t=next(e for e in ET.parse(f'{src}/Android/app/src/main/res/values-{q}/strings.xml').getroot() if e.get('name')=='row_usage')
+          q='' if l[0]=='en' else '-'+q
+          t=next(e for e in ET.parse(f'{src}/Android/app/src/main/res/values{q}/strings.xml').getroot() if e.get('name')=='row_usage')
           want=''.join(t.itertext()).replace("\\'","'").strip('"')
           for n in ET.parse(xml).iter('node'):
               if n.get('text')==want:
