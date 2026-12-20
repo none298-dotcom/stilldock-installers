@@ -20,7 +20,7 @@ jobs:
           REF: ${{ inputs.ref }}
         run: |
           umask 077; mkdir -p ~/.ssh; printf "%s\n" "$KEY" > ~/.ssh/sdkey; ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
-          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q --depth 1 -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
+          GIT_SSH_COMMAND="ssh -i $HOME/.ssh/sdkey -o IdentitiesOnly=yes" git clone -q $([ "${{ matrix.name }}" = site ] || echo --depth=1) -b "$REF" git@github.com:none298-dotcom/stilldock.git "$RUNNER_TEMP/src" >/dev/null 2>&1; rc=$?
           rm -f ~/.ssh/sdkey; [ $rc = 0 ] && echo "source fetched" || { echo "source fetch failed"; exit 1; }
       - name: Run the test (output kept encrypted)
         env:
