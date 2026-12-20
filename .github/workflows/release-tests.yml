@@ -28,7 +28,7 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           cd "$RUNNER_TEMP/src"; L="$RUNNER_TEMP/test.log"; set +e
-          if [ "$NAME" = site ]; then (npm ci >/dev/null 2>&1; cd site && npm ci >/dev/null 2>&1; npm test) > "$L" 2>&1; rc=$?; else bash "tools/$NAME.sh" > "$L" 2>&1; rc=$?; fi
+          if [ "$NAME" = site ]; then (pip install --break-system-packages pillow fonttools brotli >/dev/null 2>&1; npm ci >/dev/null 2>&1; cd site && npm ci >/dev/null 2>&1; npm test) > "$L" 2>&1; rc=$?; else bash "tools/$NAME.sh" > "$L" 2>&1; rc=$?; fi
           mkdir "$GITHUB_WORKSPACE/enc"; gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$GITHUB_WORKSPACE/enc/$NAME.log.gpg" "$L" <<<"$PASS"
           echo "$NAME exit $rc"; exit $rc
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
