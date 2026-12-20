@@ -39,7 +39,7 @@ jobs:
           adb shell "setprop persist.sys.locale $L; stop; start" >/dev/null; sleep 90
           adb install -r app.apk >/dev/null
           adb shell svc power stayon true; adb shell settings put system screen_off_timeout 1800000
-          for D in 320 160; do
+          for D in 320 280 240 160; do
             adb shell am force-stop com.stilldock.mac; adb shell wm density $D; sleep 10
             adb shell input keyevent KEYCODE_WAKEUP
             adb shell am start -n com.stilldock.mac/com.stilldock.wear.MainActivity --ez demo true >/dev/null; sleep 40
