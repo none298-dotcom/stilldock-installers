@@ -4,6 +4,7 @@ on:
     inputs:
       ref: { description: source branch, default: ci-tests }
       runner: { description: runner image, default: xcode-27 }
+      names: { description: JSON list of tests, default: '["weeksummarytest","stoppeddecision","pointerpolltest","glowprintertest","freetest","journeytest","packagetest","site"]' }
 jobs:
   test:
     runs-on: ${{ inputs.runner }}
@@ -11,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [weeksummarytest, stoppeddecision, pointerpolltest, glowprintertest, freetest, journeytest, packagetest, site]
+        name: ${{ fromJSON(inputs.names) }}
     steps:
       - name: Fetch private source (read-only deploy key)
         env:
@@ -26,7 +27,7 @@ jobs:
           PASS: ${{ secrets.SD_IMAGE_PASS }}
           NAME: ${{ matrix.name }}
         run: |
-          cd "$RUNNER_TEMP/src"; L="$RUNNER_TEMP/test.log"
+          cd "$RUNNER_TEMP/src"; L="$RUNNER_TEMP/test.log"; set +e
           if [ "$NAME" = site ]; then (cd site && npm ci >/dev/null 2>&1; npm test) > "$L" 2>&1; rc=$?; else bash "tools/$NAME.sh" > "$L" 2>&1; rc=$?; fi
           mkdir "$GITHUB_WORKSPACE/enc"; gpg --batch --yes --pinentry-mode loopback --symmetric --cipher-algo AES256 --passphrase-fd 0 -o "$GITHUB_WORKSPACE/enc/$NAME.log.gpg" "$L" <<<"$PASS"
           echo "$NAME exit $rc"; exit $rc
